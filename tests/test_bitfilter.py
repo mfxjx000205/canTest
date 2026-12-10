@@ -309,3 +309,17 @@ class TestReplayPage:
         resp = client.get("/ui/replay")
         assert resp.status_code == 200, resp.text
         assert "回放" in resp.text
+
+
+class TestUiCache:
+    def test_pages_disable_browser_cache(self, client):
+        """/ui 必须显式 no-store。
+
+        曾经踩过：页面已经是新版，浏览器按启发式缓存拿旧副本，用户看到的是
+        「功能不存在」。这一条守住那个回归。
+        """
+        for url in ("/ui", "/ui/replay"):
+            resp = client.get(url)
+            assert resp.status_code == 200, resp.text
+            cache = resp.headers.get("cache-control", "")
+            assert "no-store" in cache, f"{url} 没带 no-store，实际：{cache!r}"

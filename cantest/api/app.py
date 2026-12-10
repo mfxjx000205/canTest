@@ -141,17 +141,30 @@ def create_app() -> FastAPI:
     @app.get("/ui", include_in_schema=False)
     @app.get("/ui/", include_in_schema=False)
     def ui_index() -> FileResponse:
-        # 前端只有这两个文件，用 FileResponse 直接吐出去即可。
-        # 不挂 StaticFiles 是因为那样得额外维护目录映射，收益不值当。
-        return FileResponse(UI_FILE, media_type="text/html; charset=utf-8")
+        return _html(UI_FILE)
 
     @app.get("/ui/replay", include_in_schema=False)
     @app.get("/ui/replay/", include_in_schema=False)
     def ui_replay() -> FileResponse:
         """回放窗口。主界面点「回放」时用 window.open 打开这一页。"""
-        return FileResponse(UI_REPLAY_FILE, media_type="text/html; charset=utf-8")
+        return _html(UI_REPLAY_FILE)
 
     return app
+
+
+def _html(path: str) -> FileResponse:
+    """吐一个 HTML 页面。
+
+    必须显式带 ``Cache-Control: no-store``：``FileResponse`` 默认不给缓存头，
+    浏览器于是按启发式规则自己决定缓存多久。对一个「改完刷新就该生效」的
+    开发用界面来说，这直接制造过事故——页面已经是新版，浏览器还拿旧副本，
+    用户看到的界面里「功能不存在」。改代码就该立刻可见，所以干脆禁用缓存。
+    """
+    return FileResponse(
+        path,
+        media_type="text/html; charset=utf-8",
+        headers={"Cache-Control": "no-store, must-revalidate", "Pragma": "no-cache"},
+    )
 
 
 app = create_app()
