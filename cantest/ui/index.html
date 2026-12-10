@@ -407,7 +407,9 @@
                 <b>bit 0 = 最低位</b>：数据域里 bit <span class="mono">i</span> 是第
                 <span class="mono">i/8</span> 字节的第 <span class="mono">i%8</span> 位
                 （<span class="mono">0~7</span> 为第一字节），ID 的 bit 0 就是最低位。<br>
-                接口侧查历史用 <span class="mono">bit_start / bit_end / bit_value</span>。
+                只裁剪显示、不动硬件过滤器；对窗口内已有帧<b>立即生效</b>，
+                清除后立刻恢复（原始帧保留 2400 条）。接口侧查历史用
+                <span class="mono">bit_start / bit_end / bit_value</span>。
               </p>
             </div>
           </div>
@@ -480,6 +482,7 @@
 
   var MAX_ROWS = 600;      // 表格里保留的行数上限
   var FLUSH_MS = 100;      // 渲染节流：500 fps 时每 100ms 也才 50 行
+  var RAW_CAP = 2400;      // 原始帧窗口（不受筛选影响），用于筛选条件变化后重建表格
 
   var S = {
     base: "",
@@ -489,10 +492,11 @@
     paused: false,
     pending: [],
     rowCount: 0,
+    rawLog: [],            // 原始帧窗口：筛选只影响显示，不清这里
     idStat: new Map(),     // id -> {count, last, period}
     filters: [],
     bit: null,             // 按位筛选条件 {start, end, value, target}
-    hidden: 0,             // 被按位筛选挡掉的帧数
+    hidden: 0,             // 当前窗口里被按位筛选挡掉的帧数
     sessions: [],
     lastStats: null
   };
@@ -855,6 +859,49 @@
     return st;
   }
 
+  function pushRaw(f) {
+    S.rawLog.push(f);
+    if (S.rawLog.length > RAW_CAP) S.rawLog.splice(0, S.rawLog.length - RAW_CAP);
+  }
+
+  // 一行 DOM。帧统计（周期估计、计数）在这里顺带推进，保证「表里看到的」和
+  // 「统计数字」永远同源——重建表格时也走这条路径，否则两边的计数会分叉。
+  function buildRow(f) {
+    var st = noteFrame(f);
+    var tr = document.createElement("tr");
+    if (!f.is_rx) tr.className = "tx";
+    if (f.is_error_frame) tr.className = "err";
+
+    var tdT = el("td", "t", fmtTime(f));
+    var tdDir = el("td");
+    var pill = el("span", "pill " + (f.is_rx ? "rx" : "tx"), f.is_rx ? "RX" : "TX");
+    tdDir.appendChild(pill);
+    var tdId = el("td", "id", f.id_hex || ("0x" + f.id.toString(16).toUpperCase()));
+    var tdType = el("td");
+    if (f.is_extended_id) tdType.appendChild(el("span", "pill ext", "EXT"));
+    if (f.is_fd) tdType.appendChild(el("span", "pill ext", "FD"));
+    if (f.is_remote_frame) tdType.appendChild(el("span", "pill ext", "RTR"));
+    if (!tdType.childNodes.length) tdType.textContent = "—";
+    var tdDlc = el("td", "num", String(f.dlc));
+    var tdData = el("td", "data", spacedHex(f.data));
+    tdData.title = spacedHex(f.data);
+    var tdPeriod = el("td", "num", st.period == null ? "" : st.period.toFixed(1));
+    var tdCount = el("td", "num", String(st.count));
+
+    tr.appendChild(tdT); tr.appendChild(tdDir); tr.appendChild(tdId); tr.appendChild(tdType);
+    tr.appendChild(tdDlc); tr.appendChild(tdData); tr.appendChild(tdPeriod); tr.appendChild(tdCount);
+
+    // 点一行就把这帧的 ID / 数据填进发送区，改造报文最省事
+    tr.onclick = function () { fillTx(f); };
+    return tr;
+  }
+
+  function updateFooter() {
+    $("emptyHint").style.display = S.rowCount ? "none" : "block";
+    $("ftRows").textContent = S.rowCount + " 帧" + (S.hidden ? "（筛掉 " + S.hidden + "）" : "");
+    $("sIds").textContent = String(S.idStat.size);
+  }
+
   function flushRows() {
     if (!S.pending.length) return;
     var batch = S.pending;
@@ -865,43 +912,18 @@
 
     var tbody = $("rows");
     var frag = document.createDocumentFragment();
+    var appended = 0;
     for (var i = 0; i < batch.length; i++) {
       var f = batch[i];
-      // 按位筛选只裁剪显示：被挡掉的帧连统计都不进（唯一 ID 数、周期估计要对齐屏幕）
+      // 原始帧一律留在 rawLog 里：筛选只是「不显示」，不是「丢掉」，
+      // 否则清除筛选后那些帧永远回不来（用户看到的正是这个）。
+      pushRaw(f);
       if (!bitMatch(f)) { S.hidden++; continue; }
-      var st = noteFrame(f);
-      var tr = document.createElement("tr");
-      if (!f.is_rx) tr.className = "tx";
-      if (f.is_error_frame) tr.className = "err";
-
-      var tdT = el("td", "t", fmtTime(f));
-      var tdDir = el("td");
-      var pill = el("span", "pill " + (f.is_rx ? "rx" : "tx"), f.is_rx ? "RX" : "TX");
-      tdDir.appendChild(pill);
-      var tdId = el("td", "id", f.id_hex || ("0x" + f.id.toString(16).toUpperCase()));
-      var tdType = el("td");
-      if (f.is_extended_id) tdType.appendChild(el("span", "pill ext", "EXT"));
-      if (f.is_fd) tdType.appendChild(el("span", "pill ext", "FD"));
-      if (f.is_remote_frame) tdType.appendChild(el("span", "pill ext", "RTR"));
-      if (!tdType.childNodes.length) tdType.textContent = "—";
-      var tdDlc = el("td", "num", String(f.dlc));
-      var tdData = el("td", "data", spacedHex(f.data));
-      tdData.title = spacedHex(f.data);
-      var tdPeriod = el("td", "num", st.period == null ? "" : st.period.toFixed(1));
-      var tdCount = el("td", "num", String(st.count));
-
-      tr.appendChild(tdT); tr.appendChild(tdDir); tr.appendChild(tdId); tr.appendChild(tdType);
-      tr.appendChild(tdDlc); tr.appendChild(tdData); tr.appendChild(tdPeriod); tr.appendChild(tdCount);
-
-      // 点一行就把这帧的 ID / 数据填进发送区，改造报文最省事
-      tr.onclick = (function (frame) {
-        return function () { fillTx(frame); };
-      })(f);
-
-      frag.appendChild(tr);
+      frag.appendChild(buildRow(f));
+      appended++;
     }
     tbody.appendChild(frag);
-    S.rowCount += batch.length;
+    S.rowCount += appended;   // 只数真正上屏的行，别把被筛掉的也计入
 
     var over = S.rowCount - MAX_ROWS;
     if (over > 0) {
@@ -915,15 +937,42 @@
       }
       S.rowCount -= removed;
     }
+    updateFooter();
+  }
 
-    $("emptyHint").style.display = S.rowCount ? "none" : "block";
-    $("ftRows").textContent = S.rowCount + " 帧" + (S.hidden ? "（筛掉 " + S.hidden + "）" : "");
-    $("sIds").textContent = String(S.idStat.size);
+  // 筛选条件一变就按 rawLog 整表重建。
+  // 之前筛选在渲染时丢帧，清除后只对「之后到达的帧」生效，看着就是帧没恢复。
+  function rebuildTable() {
+    // 先把还没渲染的帧并进原始窗口，否则重建后它们会被当成「新帧」追加到表尾
+    if (S.pending.length) {
+      for (var p = 0; p < S.pending.length; p++) pushRaw(S.pending[p]);
+      S.pending = [];
+    }
+
+    var tbody = $("rows");
+    tbody.innerHTML = "";
+    S.rowCount = 0;
+    S.hidden = 0;
+    S.idStat.clear();
+
+    var matched = [];
+    for (var i = 0; i < S.rawLog.length; i++) {
+      if (bitMatch(S.rawLog[i])) matched.push(S.rawLog[i]);
+      else S.hidden++;
+    }
+    if (matched.length > MAX_ROWS) matched = matched.slice(-MAX_ROWS);
+
+    var frag = document.createDocumentFragment();
+    for (var j = 0; j < matched.length; j++) frag.appendChild(buildRow(matched[j]));
+    tbody.appendChild(frag);
+    S.rowCount = matched.length;
+    updateFooter();
   }
 
   function clearTable() {
     $("rows").innerHTML = "";
     S.pending = [];
+    S.rawLog = [];
     S.rowCount = 0;
     S.hidden = 0;
     S.idStat.clear();
@@ -1179,10 +1228,9 @@
 
   function clearBitFilter() {
     S.bit = null;
-    S.hidden = 0;
     renderBitChip();
-    $("ftRows").textContent = S.rowCount + " 帧";
-    status("已清除按位筛选，后续帧全部显示", "ok");
+    rebuildTable();   // 清除后从原始帧窗口重建，之前被挡掉的帧立刻回来
+    status("已清除按位筛选，窗口内 " + S.rowCount + " 帧全部恢复显示", "ok");
   }
 
   $("btnBitApply").onclick = function () {
@@ -1209,11 +1257,11 @@
     }
 
     S.bit = { start: start, end: end, value: value, target: target };
-    S.hidden = 0;
     renderBitChip();
+    rebuildTable();   // 对窗口里已有的帧也立即生效，不必等新帧到达
     status("按位筛选已生效：" + (target === "id" ? "ID" : "数据") + " bit " +
       start + "~" + end + " == 0x" + value.toString(16).toUpperCase() +
-      "（只对新到达的帧裁剪显示）", "ok");
+      "（命中 " + S.rowCount + " 帧，筛掉 " + S.hidden + " 帧）", "ok");
   };
 
   $("btnBitClear").onclick = function () { clearBitFilter(); };
