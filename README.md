@@ -131,7 +131,7 @@ python -m cantest serve --port 8700
 | 左侧栏 | 开通道（接口 / 通道 / 波特率 / 采样点 / `listen_only`）、会话列表与状态 |
 | 顶部 | 安全横幅 + 实时统计（帧率、总线负载、RX/TX、错误数） |
 | 中间 | 帧表，实时滚动（RX 蓝 / TX 橙），点任意一行可把它回填到发送区 |
-| 底部标签 | 发送（单帧 / 周期 / 事务）· 过滤 · 录波（录制 + 回放）· 日志 |
+| 底部标签 | 发送（单帧 / 周期 / 事务）· 过滤（ID 掩码 + 按位）· 录波（录制 + 回放）· 日志 |
 
 几件上手才会知道的事：
 
@@ -151,8 +151,24 @@ python -m cantest serve --port 8700
 **5. 过滤器只对**新**帧生效。** 设完过滤条件，缓冲里已有的旧帧不会消失（这是后端语义，不是前端 bug）；
 想从干净状态开始看，点一下 `flush` 清掉历史缓冲。
 
-前端就是一个文件（`cantest/ui/index.html`），随包分发、`FileResponse` 直出，
-没有构建步骤也没有 CDN 依赖。想改样式直接编辑它，刷新浏览器即可。
+**6. 「按位筛选」填三个数即可。** 在「过滤」标签下半部分是**按位**筛选：选字段（数据域 / 仲裁 ID）、
+起始位、终止位、筛选内容。起始位可以与终止位**相等**（只看一个位）；筛选内容是**十六进制，不用写 `0x`**
+（写了也认）。位段取值按「bit 0 = 最低位」：
+
+- 数据域：bit `i` 就是第 `i/8` 个字节的第 `i%8` 位 → `0~7` 是第一字节原值，`0~3` 是它的低 4 位
+- 仲裁 ID：bit 0 就是 ID 的最低位
+
+它是**显示层**的裁剪（实时流、轮询到的帧），不动会话的硬件过滤器；要服务端筛历史，用
+`GET /frames?bit_start=&bit_end=&bit_value=&bit_target=`。位段宽度上限：前端 53 位（JS 双精度），
+接口 64 位（数据域）/ 32 位（ID）。
+
+**7. 回放在独立窗口里跑。** 点「在新窗口回放」会打开 `/ui/replay?path=<文件>&bus=<会话>`：
+那个窗口直接把这个录制文件的帧列出来（可再按位筛选、可「加载更多」翻页），
+回放的速率 / 固定间隔 / 次数 / 循环也在那里改，进度按「已发 / 文件总帧数」显示。
+主界面不再重复发起回放，否则同一份文件会被发两遍。
+
+前端就是两个页面（`cantest/ui/index.html` 与 `cantest/ui/replay.html`），随包分发、`FileResponse` 直出，
+没有构建步骤也没有 CDN 依赖。想改样式直接编辑它们，刷新浏览器即可。
 
 ## 接口一览
 
@@ -172,6 +188,7 @@ python -m cantest serve --port 8700
 | | GET | `/probe` | 硬件自检（等价 `cantest probe`） |
 | | GET | `/stats` | 全局统计（会话数、总帧数） |
 | | GET | `/recordings` | 列出录制目录里的文件（给「选一个文件回放」用，只读不递归） |
+| | GET | `/recordings/frames` | 把录制文件解析成帧列表（回放窗口用，支持按位筛选与 offset/limit 分页） |
 | 总线 | POST | `/buses` | 打开通道 |
 | | GET | `/buses` / `/buses/{id}` | 列表 / 详情 |
 | | DELETE | `/buses/{id}` | 关闭 |
@@ -185,7 +202,7 @@ python -m cantest serve --port 8700
 | | POST | `/buses/{id}/receive` | **消费式**读帧 |
 | | POST | `/buses/{id}/expect` | 等帧断言，**不消费**游标 |
 | | POST | `/buses/{id}/transact` | 发送 + 等响应 + 往返时延 |
-| | GET | `/buses/{id}/frames` | 历史帧（RX+TX 合并，可按 ID / 时间过滤） |
+| | GET | `/buses/{id}/frames` | 历史帧（RX+TX 合并，可按 ID / 时间 / 位段过滤） |
 | 周期 | POST | `/buses/{id}/cyclic` | 起周期发送（多帧序列、有限次数） |
 | | GET | `/buses/{id}/cyclic` | 列表（含实测周期与抖动） |
 | | DELETE | `/buses/{id}/cyclic[/{task_id}]` | 停止，响应里带回最终统计 |
@@ -284,6 +301,19 @@ curl -s -X POST .../buses/B/expect -d '{"can_id":"0x18FF50E5","timeout_ms":1000}
 
 要写十六进制就带 `0x`——这条规则是为了让 `"181"` 不被误读成 385。
 
+**9. 按位筛选的位序：bit 0 是最低位，起止位可以相等。**
+`BitFilterSpec` / `BitField` 里的 `start` / `end` / `value` 都不需要 `0x`：
+
+| 目标 | 位序 | 例 |
+| --- | --- | --- |
+| `target="data"` | bit `i` = 第 `i/8` 字节的第 `i%8` 位 | `0~7` → 第一字节原值；`0~3` → 低 4 位 |
+| `target="id"` | bit 0 = 仲裁 ID 的最低位 | `0~10` → 标准帧 ID 全宽 |
+
+取值是把这段位**按位号升序**拼成整数（起始位是最低位）。两个边界条件要留意：
+
+- 帧比要读的位段**短**（如经典帧 2 字节却要读 bit 16~23）：判为**不匹配**，不是「等于 0」
+- `value` 超出位段宽度（3 位却写 `0x1FF`）：直接 400，避免「筛了个寂寞还以为筛到了」
+
 ## 怎么测：三条递进路径
 
 按风险从低到高，每步都能独立验证。**不要一上手就往在役总线上发帧。**
@@ -293,7 +323,7 @@ curl -s -X POST .../buses/B/expect -d '{"can_id":"0x18FF50E5","timeout_ms":1000}
 `virtual` 后端在进程内模拟总线，两个会话挂同一个 `channel` 就能互通。
 
 ```bash
-python -m pytest tests -q          # 期望 195 passed, 14 skipped
+python -m pytest tests -q          # 期望 244 passed, 14 skipped
 python -m cantest serve --port 8700
 ```
 
@@ -557,7 +587,7 @@ Linux 把 `.venv\Scripts\python` 换成 `.venv/bin/python` 即可。
 ### 实测结果（PCAN-USB Pro FD / 1 Mbps / 80 MHz）
 
 ```
-$ python -m pytest tests -q                          → 208 passed, 14 skipped in 25.94s
+$ python -m pytest tests -q                          → 244 passed, 14 skipped in 25.53s
 $ CANTEST_HW=1 python -m pytest tests/test_hw_pcan.py -v
                                                      → 12 passed, 2 skipped in 4.34s
 ```
@@ -611,7 +641,7 @@ Python ≤3.10 在 Windows 上 `time.time()` 走 `GetSystemTimeAsFileTime()`，�
 ```
 cantest/
 ├── timing.py      位定时求解（含 80 MHz 预置表）
-├── frame.py       数据编解码、Message↔dict、帧匹配器、位长估算
+├── frame.py       数据编解码、Message↔dict、帧匹配器（含按位 BitField）、位长估算
 ├── models.py      pydantic 请求/响应模型（帧、过滤、配置、统计）
 ├── errors.py      统一错误类型 → HTTP 状态码
 ├── backends.py    后端探测、通道枚举、参数装配、打开总线
@@ -623,7 +653,8 @@ cantest/
 ├── hub.py         WebSocket 帧广播（线程 → 事件循环）
 ├── api/           FastAPI 路由：system / bus / frame / async / ws
 ├── ui/
-│   └── index.html 单页控制台（原生 JS，零依赖，无构建步骤）
+│   ├── index.html 单页控制台（原生 JS，零依赖，无构建步骤）
+│   └── replay.html 回放窗口（独立页，展示文件内容 + 发起回放）
 └── __main__.py    CLI：serve / probe
 
 start-cantest.bat    Windows 一键启动（自建 .venv、装依赖、挑端口、开浏览器）

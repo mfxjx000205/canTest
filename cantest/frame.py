@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, Optional, Sequence, Union
+from typing import Any, Dict, Iterable, Literal, Optional, Sequence, Union
 
 import can
 
@@ -15,12 +15,19 @@ __all__ = [
     "DataLike",
     "parse_data",
     "parse_can_id",
+    "parse_bit_content",
     "format_data",
     "format_id",
     "message_to_dict",
+    "BitField",
     "FrameMatcher",
     "frame_bits",
 ]
+
+BitTarget = Literal["data", "id"]
+
+# 位段能跨的最大宽度：数据域 64 位（FD）、ID 32 位，够覆盖全部合法情况
+_MAX_BIT_WIDTH = {"data": 64, "id": 32}
 
 DataLike = Union[str, bytes, bytearray, Sequence[int], None]
 
@@ -101,6 +108,30 @@ def parse_can_id(value: "int | str | None") -> int:
     raise TypeError(f"不支持的 ID 类型：{type(value)!r}")
 
 
+def parse_bit_content(value: "int | str") -> int:
+    """把「筛选内容」解析成整数。
+
+    这里和 ``parse_data`` 的规则不同：位段内容是**一个整数**，不要求偶数位，
+    ``"F"`` 就是 15。用户按十六进制习惯输入，不用写 ``0x``——真写了也认
+    （复用同一套分隔符清理规则，顺手把前缀吃掉）。
+    """
+    if isinstance(value, bool):
+        raise TypeError("筛选内容不能是布尔值")
+    if isinstance(value, int):
+        if value < 0:
+            raise ValueError(f"筛选内容不能为负数：{value}")
+        return value
+    text = _HEX_CLEANUP.sub("", str(value))
+    if not text:
+        raise ValueError("筛选内容不能为空")
+    try:
+        return int(text, 16)
+    except ValueError as exc:
+        raise ValueError(
+            f"筛选内容必须是十六进制数（不用写 0x）：{value!r}"
+        ) from exc
+
+
 def format_data(data: Iterable[int]) -> str:
     """bytes -> 连续小写十六进制字符串（不含 0x）。"""
     return bytes(data).hex()
@@ -166,12 +197,88 @@ def frame_bits(msg: can.Message) -> int:
     return int((fixed + payload) * 1.15)
 
 
+@dataclass(frozen=True)
+class BitField:
+    """按位筛选：取帧上的一段连续位，与给定十六进制值比较。
+
+    **位序**（两个目标一致，bit 0 都是最低位）：
+
+    - ``target="data"``：bit ``i`` 对应数据域第 ``i // 8`` 个字节的 ``i % 8`` 位。
+      于是 ``0~7`` 就是第一个字节原值，``0~3`` 是它的低 4 位（低 nibble），
+      ``4~7`` 是高 4 位。
+    - ``target="id"``：bit 0 就是仲裁 ID 的最低位，``0~10`` 覆盖标准帧 ID。
+
+    **取值**：把这段位按**位号升序**拼成整数，起始位是最低位。所以
+    ``start=0, end=11`` 得到 ``byte0 | ((byte1 & 0x0F) << 8)``。
+
+    ``start == end`` 合法，此时只看 1 位（筛选内容只能是 0 或 1）。
+    """
+
+    start: int
+    end: int
+    value: int = 0
+    target: BitTarget = "data"
+
+    def __post_init__(self) -> None:
+        if self.target not in _MAX_BIT_WIDTH:
+            raise ValueError(f"按位筛选的目标只能是 data 或 id，收到 {self.target!r}")
+        if self.start < 0:
+            raise ValueError(f"起始位不能为负：{self.start}")
+        if self.end < self.start:
+            raise ValueError(f"终止位（{self.end}）不能小于起始位（{self.start}）")
+        limit = _MAX_BIT_WIDTH[self.target]
+        if self.end >= limit:
+            raise ValueError(
+                f"{'数据域' if self.target == 'data' else 'ID'}最多 {limit} 位，"
+                f"终止位最大 {limit - 1}，收到 {self.end}"
+            )
+        if self.value < 0:
+            raise ValueError(f"筛选内容不能为负：{self.value}")
+        if self.value >> self.width:
+            maximum = (1 << self.width) - 1
+            raise ValueError(
+                f"筛选内容 0x{self.value:X} 超出 {self.width} 位能表示的范围"
+                f"（最大 0x{maximum:X}）"
+            )
+
+    @property
+    def width(self) -> int:
+        return self.end - self.start + 1
+
+    def extract(self, msg: can.Message) -> Optional[int]:
+        """把帧上这段位取出来。
+
+        数据域长度不够（要读的位越界）时返回 ``None``——「没有这段位」和
+        「这段位是 0」是两件事，不能混成一个 0 去匹配。
+        """
+        if self.target == "id":
+            return (int(msg.arbitration_id) >> self.start) & ((1 << self.width) - 1)
+
+        data = bytes(msg.data or b"")
+        if self.end >= len(data) * 8:
+            return None
+        out = 0
+        for offset in range(self.width):
+            bit_index = self.start + offset
+            bit = (data[bit_index // 8] >> (bit_index % 8)) & 1
+            out |= bit << offset
+        return out
+
+    def matches(self, msg: can.Message) -> bool:
+        actual = self.extract(msg)
+        return actual is not None and actual == self.value
+
+    def describe(self) -> str:
+        where = "ID" if self.target == "id" else "数据"
+        return f"{where} bit {self.start}~{self.end} == 0x{self.value:X}"
+
+
 @dataclass
 class FrameMatcher:
     """帧匹配条件，用于 expect / wait_for / 过滤断言。
 
     ID 用 ``(实际ID & id_mask) == (can_id & id_mask)`` 判定，
-    数据用前缀逐字节带掩码比较，未指定的字段不参与匹配。
+    数据用前缀逐字节带掩码比较，``bits`` 再按位段裁剪，未指定的字段不参与匹配。
     """
 
     can_id: Optional[int] = None
@@ -181,6 +288,8 @@ class FrameMatcher:
     is_extended_id: Optional[bool] = None
     is_fd: Optional[bool] = None
     is_remote_frame: Optional[bool] = None
+    # 按位筛选（起始位/终止位/内容），与上面的条件取「与」
+    bits: Optional[BitField] = None
     allow_error_frames: bool = False
     extra: Dict[str, Any] = field(default_factory=dict)
 
@@ -211,5 +320,8 @@ class FrameMatcher:
                 m = mask[idx] if mask is not None and idx < len(mask) else 0xFF
                 if (actual[idx] & m) != (expected & m):
                     return False
+
+        if self.bits is not None and not self.bits.matches(msg):
+            return False
 
         return True

@@ -361,6 +361,36 @@
             过滤器作用在收帧入口，因此实时流、轮询、历史查询都会被它裁剪。<br>
             只对新到达的帧生效，缓冲区里已有的帧还在——想让统计干净，先点左侧「清缓冲」。
           </p>
+
+          <hr class="sep">
+          <div class="grid">
+            <div class="field narrow"><span>按位筛选：字段</span>
+              <select id="bitTarget">
+                <option value="data">数据域</option>
+                <option value="id">仲裁 ID</option>
+              </select>
+            </div>
+            <div class="field narrow"><span>起始位</span><input id="bitStart" class="mono" value="0"></div>
+            <div class="field narrow"><span>终止位（可与起始位相等）</span>
+              <input id="bitEnd" class="mono" value="7">
+            </div>
+            <div class="field narrow"><span>筛选内容 hex（不用写 0x）</span>
+              <input id="bitValue" class="mono" placeholder="如 0F">
+            </div>
+            <div class="actions">
+              <button id="btnBitApply">按位筛选</button>
+              <button id="btnBitClear">清除</button>
+            </div>
+          </div>
+          <div class="chips" id="bitChip"></div>
+          <p class="muted" style="margin-top:10px;line-height:1.7">
+            位序：<b>bit 0 是各自的最低位</b>。数据域里 bit <span class="mono">i</span>
+            就是第 <span class="mono">i/8</span> 个字节的第 <span class="mono">i%8</span> 位，
+            所以 <span class="mono">0~7</span> 是第一字节原值、
+            <span class="mono">0~3</span> 是它的低 4 位；仲裁 ID 里 bit 0 就是 ID 的最低位。<br>
+            该项只裁剪<b>屏幕显示</b>（实时流、轮询到的帧），不动会话的硬件过滤器；
+            用接口查历史时带 <span class="mono">bit_start / bit_end / bit_value</span> 即可在服务端筛。
+          </p>
         </div>
 
         <!-- 录波 -->
@@ -384,7 +414,7 @@
 
           <hr class="sep">
           <div class="grid">
-            <div class="field wide"><span>回放文件（点下方列表选择）</span>
+            <div class="field wide"><span>回放文件（在下方列表里选，回放在独立窗口里进行）</span>
               <input id="rpPath" class="mono" placeholder="recordings/xxx.jsonl">
             </div>
             <div class="field narrow"><span>速率</span><input id="rpSpeed" class="mono" value="1"></div>
@@ -392,7 +422,7 @@
             <div class="field narrow"><span>次数</span><input id="rpCount" class="mono" value="1"></div>
             <div class="actions">
               <label class="chk"><input type="checkbox" id="rpLoop">循环</label>
-              <button id="btnReplay">回放</button>
+              <button class="primary" id="btnReplay">在新窗口回放</button>
               <button class="danger" id="btnReplayStop">停止</button>
             </div>
           </div>
@@ -441,6 +471,8 @@
     rowCount: 0,
     idStat: new Map(),     // id -> {count, last, period}
     filters: [],
+    bit: null,             // 按位筛选条件 {start, end, value, target}
+    hidden: 0,             // 被按位筛选挡掉的帧数
     sessions: [],
     lastStats: null
   };
@@ -755,6 +787,36 @@
     return (n / 1048576).toFixed(2) + " MB";
   }
 
+  // ---------------------------------------------------------------- 按位筛选
+  // 与后端 cantest/frame.py 的 BitField.extract 必须保持一致：
+  // bit 0 是各自的最低位；数据域里 bit i 对应第 i/8 个字节的 i%8 位。
+  function bitExtract(f, target, start, end) {
+    var width = end - start + 1;
+    if (target === "id") {
+      return Math.floor(f.id / Math.pow(2, start)) % Math.pow(2, width);
+    }
+    var bytes = f.data_bytes || [];
+    if (end >= bytes.length * 8) return null;   // 帧太短：这段位不存在
+    var out = 0;
+    for (var k = 0; k < width; k++) {
+      var i = start + k;
+      out += ((bytes[(i / 8) | 0] >> (i % 8)) & 1) * Math.pow(2, k);
+    }
+    return out;
+  }
+
+  function bitMatch(f) {
+    if (!S.bit) return true;
+    var v = bitExtract(f, S.bit.target, S.bit.start, S.bit.end);
+    return v !== null && v === S.bit.value;
+  }
+
+  function parseHexBits(text) {
+    var cleaned = String(text || "").replace(/[\s,;:_\-]/g, "").replace(/0[xX]/g, "");
+    if (!cleaned || !/^[0-9a-fA-F]+$/.test(cleaned)) return null;
+    return parseInt(cleaned, 16);
+  }
+
   function noteFrame(f) {
     var st = S.idStat.get(f.id);
     var now = f.timestamp || Date.now() / 1000;
@@ -785,6 +847,8 @@
     var frag = document.createDocumentFragment();
     for (var i = 0; i < batch.length; i++) {
       var f = batch[i];
+      // 按位筛选只裁剪显示：被挡掉的帧连统计都不进（唯一 ID 数、周期估计要对齐屏幕）
+      if (!bitMatch(f)) { S.hidden++; continue; }
       var st = noteFrame(f);
       var tr = document.createElement("tr");
       if (!f.is_rx) tr.className = "tx";
@@ -833,7 +897,7 @@
     }
 
     $("emptyHint").style.display = S.rowCount ? "none" : "block";
-    $("ftRows").textContent = S.rowCount + " 帧";
+    $("ftRows").textContent = S.rowCount + " 帧" + (S.hidden ? "（筛掉 " + S.hidden + "）" : "");
     $("sIds").textContent = String(S.idStat.size);
   }
 
@@ -841,6 +905,7 @@
     $("rows").innerHTML = "";
     S.pending = [];
     S.rowCount = 0;
+    S.hidden = 0;
     S.idStat.clear();
     $("emptyHint").style.display = "block";
     $("ftRows").textContent = "0 帧";
@@ -1073,6 +1138,67 @@
     status("过滤器已清除，恢复接收全部报文", "ok");
   });
 
+  // ---------------------------------------------------------------- 按位筛选
+  function renderBitChip() {
+    var box = $("bitChip");
+    box.innerHTML = "";
+    if (!S.bit) {
+      box.appendChild(el("span", "muted", "未启用按位筛选（显示全部帧）"));
+      return;
+    }
+    var chip = el("span", "chip");
+    chip.appendChild(el("span", null,
+      (S.bit.target === "id" ? "ID" : "数据") + " bit " + S.bit.start + "~" + S.bit.end +
+      " == 0x" + S.bit.value.toString(16).toUpperCase() +
+      "（" + (S.bit.end - S.bit.start + 1) + " 位）"));
+    var x = el("button", null, "×");
+    x.onclick = function () { clearBitFilter(); };
+    chip.appendChild(x);
+    box.appendChild(chip);
+  }
+
+  function clearBitFilter() {
+    S.bit = null;
+    S.hidden = 0;
+    renderBitChip();
+    $("ftRows").textContent = S.rowCount + " 帧";
+    status("已清除按位筛选，后续帧全部显示", "ok");
+  }
+
+  $("btnBitApply").onclick = function () {
+    var rawStart = $("bitStart").value.trim();
+    var rawEnd = $("bitEnd").value.trim();
+    var start = parseInt(rawStart, 10);
+    var end = parseInt(rawEnd, 10);
+    var value = parseHexBits($("bitValue").value);
+    var target = $("bitTarget").value;
+
+    if (rawStart === "" || rawEnd === "") return status("起始位和终止位都要填", "err");
+    if (isNaN(start) || start < 0) return status("起始位必须是不小于 0 的整数", "err");
+    if (isNaN(end) || end < start) return status("终止位不能小于起始位（可以相等）", "err");
+    if (value === null) return status("筛选内容必须是十六进制数，不用写 0x", "err");
+
+    var width = end - start + 1;
+    if (width > 53) {
+      // JS 的 Number 只有双精度，超过 53 位就会算错；与其悄悄算错不如挡住
+      return status("位段宽度最多 53 位（更宽的请走接口在服务端筛）", "err");
+    }
+    if (value >= Math.pow(2, width)) {
+      return status("筛选内容 0x" + value.toString(16).toUpperCase() +
+        " 超出 " + width + " 位能表示的范围", "err");
+    }
+
+    S.bit = { start: start, end: end, value: value, target: target };
+    S.hidden = 0;
+    renderBitChip();
+    status("按位筛选已生效：" + (target === "id" ? "ID" : "数据") + " bit " +
+      start + "~" + end + " == 0x" + value.toString(16).toUpperCase() +
+      "（只对新到达的帧裁剪显示）", "ok");
+  };
+
+  $("btnBitClear").onclick = function () { clearBitFilter(); };
+  renderBitChip();
+
   // ---------------------------------------------------------------- 录波
   function renderRecInfo(info) {
     var box = $("recInfo");
@@ -1144,6 +1270,15 @@
           status("已选择 " + f.name + "，可直接回放");
         };
         tdAct.appendChild(b);
+        var bView = el("button", "sm", "查看");
+        bView.title = "在新窗口里打开这个文件";
+        bView.style.marginLeft = "4px";
+        bView.onclick = function (ev) {
+          ev.stopPropagation();
+          $("rpPath").value = f.path;
+          if (openReplayWindow(f.path, false)) status("已在独立窗口打开 " + f.name, "ok");
+        };
+        tdAct.appendChild(bView);
         tr.appendChild(tdAct);
         tbody.appendChild(tr);
       });
@@ -1157,18 +1292,33 @@
     status("录制文件列表已刷新", "ok");
   });
 
-  $("btnReplay").onclick = guarded(async function () {
-    if (!S.busId) return status("先打开通道", "err");
+  // 回放放在独立窗口里：那个窗口既展示文件内容（可再按位筛选），
+  // 也自己发起/停止回放并显示进度——主界面不再重复发一遍，避免双发。
+  function openReplayWindow(path, autoplay) {
+    var q = ["path=" + encodeURIComponent(path)];
+    if (S.busId) q.push("bus=" + encodeURIComponent(S.busId));
+    if (autoplay) {
+      q.push("autoplay=1");
+      var sp = Number($("rpSpeed").value);
+      if (sp && sp !== 1) q.push("speed=" + sp);
+      var gp = $("rpGap").value.trim();
+      if (gp !== "") q.push("gap=" + gp);
+      var ct = Number($("rpCount").value);
+      if (ct && ct !== 1) q.push("count=" + ct);
+      if ($("rpLoop").checked) q.push("loop=1");
+    }
+    var w = window.open(baseUrl() + "/ui/replay?" + q.join("&"), "_blank");
+    if (!w) status("新窗口被浏览器拦下了，请允许本站弹窗", "err");
+    return w;
+  }
+
+  $("btnReplay").onclick = function () {
     var p = $("rpPath").value.trim();
     if (!p) return status("先选择或填写回放文件", "err");
-    var body = { path: p, speed: Number($("rpSpeed").value) || 1, count: Number($("rpCount").value) || 1, loop: $("rpLoop").checked };
-    var gap = $("rpGap").value.trim();
-    if (gap !== "") body.gap_ms = Number(gap);
-    var r = await api("/buses/" + S.busId + "/replay", { method: "POST", body: body });
-    status("回放已启动：" + r.data.id, "ok");
-    $("rpJobs").textContent = "回放任务：" + r.data.id + " · 已发 " + r.data.sent;
-    setTimeout(refreshReplay, 1200);
-  });
+    if (!S.busId) return status("先打开通道", "err");
+    var w = openReplayWindow(p, true);
+    if (w) status("回放已在独立窗口启动：" + p, "ok");
+  };
 
   $("btnReplayStop").onclick = guarded(async function () {
     if (!S.busId) return status("先打开通道", "err");

@@ -118,3 +118,61 @@ def list_recordings(
     items.sort(key=lambda item: item["mtime"], reverse=True)
     return ok({"dir": RECORD_DIR, "count": len(items), "files": items[:limit]})
 
+
+# 回放窗口一次最多扫这么多帧，防止几百 MB 的 asc 文件把请求拖死
+_SCAN_CAP = 200_000
+
+
+@router.get("/recordings/frames", summary="读取录制文件里的帧（回放窗口用）")
+def recording_frames(
+    path: str = Query(..., description="录制文件路径，与回放接口同一个 path"),
+    offset: int = Query(default=0, ge=0, description="跳过前面多少个匹配帧"),
+    limit: int = Query(default=2000, ge=1, le=20000),
+    bit_start: Optional[int] = Query(default=None, ge=0, le=63),
+    bit_end: Optional[int] = Query(default=None, ge=0, le=63),
+    bit_value: Optional[str] = Query(
+        default=None, description="十六进制，不用写 0x"
+    ),
+    bit_target: str = Query(default="data", pattern="^(data|id)$"),
+) -> Dict[str, Any]:
+    """把一个录制文件解析成帧列表，供回放窗口直接展示。
+
+    用法和回放一致（``path`` 就是 ``POST /buses/{id}/replay`` 的那个 path），
+    区别只是这里不往总线上发，只把内容读出来。``offset`` + ``limit`` 分页，
+    前端「加载更多」从这里取。
+    """
+    from ..models import Frame
+    from ..recorder import iter_frames
+    from .common import build_bit_field
+
+    bits = build_bit_field(bit_start, bit_end, bit_value, bit_target)
+
+    total = 0
+    matched = 0
+    picked: List[Dict[str, Any]] = []
+    for msg in iter_frames(path):
+        total += 1
+        if total > _SCAN_CAP:
+            break
+        if bits is not None and not bits.matches(msg):
+            continue
+        matched += 1
+        if matched <= offset:
+            continue
+        if len(picked) < limit:
+            picked.append(Frame.from_message(msg).model_dump())
+
+    return ok(
+        {
+            "path": path,
+            "total": total,
+            "matched": matched,
+            "offset": offset,
+            "limit": limit,
+            "returned": len(picked),
+            # 扫描到上限就停：不是整个文件都读过了，前端要提示用户别当成全部
+            "truncated": total > _SCAN_CAP,
+            "frames": picked,
+        }
+    )
+

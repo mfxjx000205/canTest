@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>CANtest 回放窗口</title>
+<style>
+  :root {
+    --bg: #0d1015;
+    --panel: #151922;
+    --panel2: #1b202b;
+    --line: #252c39;
+    --line2: #323a49;
+    --text: #d8dfea;
+    --dim: #7c8698;
+    --dim2: #5c6678;
+    --accent: #4ea1ff;
+    --rx: #4ea1ff;
+    --tx: #f0a33c;
+    --ok: #43d19e;
+    --warn: #f0b73c;
+    --err: #ff5f5f;
+    --mono: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.45 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    display: flex; flex-direction: column; height: 100%;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  input, select {
+    background: #10141b; border: 1px solid var(--line2); border-radius: 4px;
+    padding: 4px 7px; outline: none; min-width: 0;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  input[type=checkbox] { width: 14px; height: 14px; accent-color: var(--accent); vertical-align: -2px; }
+  button {
+    background: var(--panel2); border: 1px solid var(--line2); border-radius: 4px;
+    padding: 5px 11px; cursor: pointer; transition: .12s; white-space: nowrap;
+  }
+  button:hover:not(:disabled) { background: #232a37; border-color: #3f4959; }
+  button:disabled { opacity: .38; cursor: not-allowed; }
+  button.primary { background: #1d4e86; border-color: #2a6cb4; color: #e8f2ff; }
+  button.primary:hover:not(:disabled) { background: #235b9c; }
+  button.danger { color: #ffb2b2; border-color: #5a2f34; background: #2a181b; }
+  button.sm { padding: 3px 8px; font-size: 12px; }
+
+  header {
+    display: flex; align-items: center; gap: 12px; flex: none;
+    padding: 0 14px; height: 44px;
+    background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  header .brand { font-weight: 600; letter-spacing: .3px; white-space: nowrap; }
+  header .brand small { color: var(--dim2); font-weight: 400; font-size: 11px; margin-left: 6px; }
+  header .path {
+    font-family: var(--mono); font-size: 11.5px; color: #a9d3ff;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl;
+    text-align: left; flex: 1; min-width: 0;
+  }
+  header .spacer { flex: none; }
+  .badge {
+    font-size: 11px; padding: 1px 8px; border-radius: 10px;
+    background: #232a37; color: var(--dim);
+  }
+  .badge.ok { background: rgba(67,209,158,.16); color: var(--ok); }
+  .badge.err { background: rgba(255,95,95,.16); color: var(--err); }
+
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: flex-end; flex: none;
+    padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  .grp { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+  .grp > label {
+    display: flex; flex-direction: column; gap: 3px;
+    font-size: 11px; color: var(--dim);
+  }
+  .grp > label.inline {
+    flex-direction: row; align-items: center; gap: 5px; padding-bottom: 5px;
+  }
+  .grp input { width: 76px; font-family: var(--mono); font-size: 12px; }
+  .grp select { font-size: 12px; }
+  .sep { width: 1px; align-self: stretch; background: var(--line); }
+
+  .bar {
+    display: flex; align-items: center; gap: 10px; flex: none;
+    padding: 6px 14px; background: #0a0d12; border-bottom: 1px solid var(--line);
+    font-size: 11.5px; color: var(--dim);
+  }
+  .bar .progress {
+    flex: 1; height: 5px; background: #1b202b; border-radius: 3px; overflow: hidden;
+    min-width: 80px;
+  }
+  .bar .progress > div { height: 100%; width: 0; background: var(--tx); transition: width .15s linear; }
+  .bar .grow { flex: none; }
+
+  .tablewrap { flex: 1; overflow: auto; min-height: 0; }
+  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+  thead th {
+    position: sticky; top: 0; z-index: 2;
+    background: #12161d; color: var(--dim2);
+    font: 600 10.5px/1 "Segoe UI", sans-serif; letter-spacing: 1px; text-transform: uppercase;
+    text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line2); white-space: nowrap;
+  }
+  tbody td { padding: 2px 10px; border-bottom: 1px solid #14181f; white-space: nowrap; }
+  tbody tr:hover { background: #182030; }
+  tbody tr.tx td { background: rgba(240,163,60,.055); }
+  tbody tr.played td { background: rgba(240,163,60,.14); }
+  td.t { color: var(--dim2); text-align: right; }
+  td.seq { color: var(--dim2); text-align: right; width: 60px; }
+  td.id { color: #a9d3ff; }
+  td.data { color: #bfe6c8; letter-spacing: .3px; }
+  td.num { color: var(--dim); text-align: right; }
+  td.bitcol { color: var(--warn); text-align: right; }
+  .pill {
+    display: inline-block; padding: 0 5px; border-radius: 3px; font-size: 10px;
+    font-weight: 600; letter-spacing: .5px; line-height: 15px;
+  }
+  .pill.rx { background: rgba(78,161,255,.16); color: #8dc2ff; }
+  .pill.tx { background: rgba(240,163,60,.18); color: #f5c078; }
+  .pill.ext { background: #232a37; color: var(--dim); font-weight: 400; }
+  .empty { color: var(--dim2); padding: 40px; text-align: center; font-family: "Segoe UI", sans-serif; }
+  footer {
+    flex: none; display: flex; align-items: center; gap: 12px; height: 25px; padding: 0 14px;
+    font-size: 11.5px; background: #0a0d12; border-top: 1px solid var(--line); color: var(--dim2);
+    font-family: var(--mono);
+  }
+  footer .msg { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  footer .msg.err { color: #ff9b9b; }
+  footer .msg.ok { color: var(--ok); }
+  .muted { color: var(--dim2); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">CANtest 回放<small>replay window</small></div>
+  <div class="path" id="filePath">—</div>
+  <span class="badge" id="connBadge">未连接</span>
+</header>
+
+<div class="controls">
+  <div class="grp">
+    <label>字段
+      <select id="bitTarget">
+        <option value="data">数据域</option>
+        <option value="id">仲裁 ID</option>
+      </select>
+    </label>
+    <label>起始位<input id="bitStart" class="mono" value="0"></label>
+    <label>终止位<input id="bitEnd" class="mono" value="7"></label>
+    <label>内容 hex<input id="bitValue" class="mono" placeholder="如 0F"></label>
+    <button id="btnFilter">按位筛选</button>
+    <button id="btnFilterClear">清除</button>
+  </div>
+
+  <div class="sep"></div>
+
+  <div class="grp">
+    <label>回放会话<select id="busSel"></select></label>
+    <label>速率<input id="rpSpeed" class="mono" value="1"></label>
+    <label>固定间隔 ms<input id="rpGap" class="mono" placeholder="按原时间戳"></label>
+    <label>次数<input id="rpCount" class="mono" value="1"></label>
+    <label class="inline"><input type="checkbox" id="rpLoop">循环</label>
+    <button class="primary" id="btnReplay">开始回放</button>
+    <button class="danger" id="btnStop">停止</button>
+  </div>
+</div>
+
+<div class="bar">
+  <span id="stat">正在读取文件…</span>
+  <div class="progress"><div id="progFill"></div></div>
+  <span id="progText" class="grow">—</span>
+  <button class="sm" id="btnMore" disabled>加载更多</button>
+</div>
+
+<div class="tablewrap">
+  <table>
+    <thead>
+      <tr>
+        <th>#</th><th>Δt (ms)</th><th>方向</th><th>ID</th><th>类型</th>
+        <th>DLC</th><th>数据</th><th id="thBit">位段</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="empty" id="emptyHint">正在读取录制文件…</div>
+</div>
+
+<footer><span class="msg" id="msg">就绪</span></footer>
+
+<script>
+(function () {
+  "use strict";
+
+  var PAGE_SIZE = 2000;      // 每次从接口取多少帧
+  var POLL_MS = 800;         // 回放进度轮询间隔
+
+  var params = new URLSearchParams(location.search);
+  var FILE_PATH = params.get("path") || "";
+  var BUS_ID = params.get("bus") || "";
+  var AUTOPLAY = params.get("autoplay") === "1";
+
+  var S = {
+    base: location.origin,
+    offset: 0,
+    matched: 0,
+    total: 0,
+    loaded: 0,
+    truncated: false,
+    frames: [],          // 已渲染的帧（含 data_bytes，供位段列复用）
+    bit: null,           // {start, end, value, target}
+    job: null,
+    pollTimer: null,
+    paintedUpTo: 0
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var el = function (tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+
+  function msg(text, kind) {
+    var n = $("msg");
+    n.textContent = text;
+    n.className = "msg" + (kind ? " " + kind : "");
+  }
+
+  function api(path, opts) {
+    opts = opts || {};
+    var init = { method: opts.method || "GET", headers: { "Content-Type": "application/json" } };
+    if (opts.body !== undefined) init.body = JSON.stringify(opts.body);
+    return fetch(S.base + "/api/v1" + path, init).then(function (res) {
+      return res.json().catch(function () { return null; }).then(function (json) {
+        if (!json || json.ok !== true) {
+          var e = json && json.error;
+          throw new Error((e && e.message) || ("HTTP " + res.status));
+        }
+        return json.data;
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------- 位段
+  // 与后端 cantest/frame.py 的 BitField.extract 必须保持一致：
+  // bit 0 是各目标的最低位；数据域里 bit i 对应第 i//8 字节的 i%8 位。
+  function bitExtract(frame, target, start, end, width) {
+    if (target === "id") {
+      return Math.floor(frame.id / Math.pow(2, start)) % Math.pow(2, width);
+    }
+    var bytes = frame.data_bytes || [];
+    if (end >= bytes.length * 8) return null;
+    var out = 0;
+    for (var k = 0; k < width; k++) {
+      var i = start + k;
+      var bit = (bytes[(i / 8) | 0] >> (i % 8)) & 1;
+      out += bit * Math.pow(2, k);
+    }
+    return out;
+  }
+
+  function parseHex(text) {
+    var cleaned = String(text || "").replace(/[\s,;:_\-]/g, "").replace(/0[xX]/g, "");
+    if (!cleaned) return null;
+    if (!/^[0-9a-fA-F]+$/.test(cleaned)) return null;
+    return parseInt(cleaned, 16);
+  }
+
+  function readBitForm() {
+    var start = parseInt($("bitStart").value, 10);
+    var end = parseInt($("bitEnd").value, 10);
+    var value = parseHex($("bitValue").value);
+    var target = $("bitTarget").value;
+
+    if ($("bitStart").value.trim() === "" || $("bitEnd").value.trim() === "") {
+      return { error: "起始位和终止位都要填" };
+    }
+    if (isNaN(start) || start < 0) return { error: "起始位必须是不小于 0 的整数" };
+    if (isNaN(end) || end < start) return { error: "终止位不能小于起始位（可以相等）" };
+    if (value === null) return { error: "筛选内容必须是十六进制数，不用写 0x" };
+    var width = end - start + 1;
+    if (width > 53) {
+      // JS 的 Number 只有双精度，超过 53 位就会算错——与其悄悄错，不如挡住
+      return { error: "位段宽度最多 53 位（JS 只有双精度，更宽的请走接口）" };
+    }
+    if (value >= Math.pow(2, width)) {
+      return { error: "筛选内容 0x" + value.toString(16).toUpperCase() +
+        " 超出 " + width + " 位能表示的范围" };
+    }
+    return { bit: { start: start, end: end, value: value, target: target } };
+  }
+
+  // ---------------------------------------------------------------- 渲染
+  function fmtOffset(ms, neg) {
+    return (neg ? "−" : "") + Math.abs(ms).toFixed(3);
+  }
+
+  function spacedHex(hex) {
+    if (!hex) return "";
+    var out = [];
+    for (var i = 0; i < hex.length; i += 2) out.push(hex.slice(i, i + 2).toUpperCase());
+    return out.join(" ");
+  }
+
+  function appendRows(frames, startIndex, prevTs) {
+    var tbody = $("rows");
+    var frag = document.createDocumentFragment();
+    var last = prevTs;
+
+    for (var i = 0; i < frames.length; i++) {
+      var f = frames[i];
+      var delta = last == null ? 0 : (f.timestamp - last) * 1000;
+      var tr = document.createElement("tr");
+      if (!f.is_rx) tr.className = "tx";
+
+      tr.appendChild(el("td", "seq", String(startIndex + i + 1)));
+      var isFirst = (startIndex + i) === 0;
+      tr.appendChild(el("td", "t", isFirst ? "0.000" : fmtOffset(delta, delta < 0)));
+      var tdDir = el("td");
+      tdDir.appendChild(el("span", "pill " + (f.is_rx ? "rx" : "tx"), f.is_rx ? "RX" : "TX"));
+      tr.appendChild(tdDir);
+      tr.appendChild(el("td", "id", f.id_hex || ("0x" + Number(f.id).toString(16).toUpperCase())));
+      var tdType = el("td");
+      if (f.is_extended_id) tdType.appendChild(el("span", "pill ext", "EXT"));
+      if (f.is_fd) tdType.appendChild(el("span", "pill ext", "FD"));
+      if (f.is_remote_frame) tdType.appendChild(el("span", "pill ext", "RTR"));
+      if (f.is_error_frame) tdType.appendChild(el("span", "pill ext", "ERR"));
+      if (!tdType.childNodes.length) tdType.textContent = "—";
+      tr.appendChild(tdType);
+      tr.appendChild(el("td", "num", String(f.dlc)));
+      var tdData = el("td", "data", spacedHex(f.data));
+      tdData.title = spacedHex(f.data);
+      tr.appendChild(tdData);
+
+      var tdBit = el("td", "bitcol");
+      if (S.bit) {
+        var v = bitExtract(f, S.bit.target, S.bit.start, S.bit.end, S.bit.end - S.bit.start + 1);
+        tdBit.textContent = v === null ? "—" : "0x" + v.toString(16).toUpperCase();
+      } else {
+        tdBit.textContent = "—";
+      }
+      tr.appendChild(tdBit);
+
+      frag.appendChild(tr);
+      last = f.timestamp;
+    }
+
+    tbody.appendChild(frag);
+    $("emptyHint").style.display = tbody.childNodes.length ? "none" : "block";
+    return last;
+  }
+
+  var lastTs = null;
+
+  // ---------------------------------------------------------------- 加载
+  function queryString(offset) {
+    var q = [
+      "path=" + encodeURIComponent(FILE_PATH),
+      "offset=" + offset,
+      "limit=" + PAGE_SIZE
+    ];
+    if (S.bit) {
+      q.push("bit_start=" + S.bit.start);
+      q.push("bit_end=" + S.bit.end);
+      q.push("bit_value=" + S.bit.value.toString(16));
+      q.push("bit_target=" + S.bit.target);
+    }
+    return q.join("&");
+  }
+
+  function loadFrames(reset) {
+    if (!FILE_PATH) {
+      msg("URL 里没有 path 参数，不知道要打开哪个文件", "err");
+      $("emptyHint").textContent = "缺少 path 参数";
+      return Promise.resolve();
+    }
+    if (reset) {
+      $("rows").innerHTML = "";
+      S.frames = [];
+      S.offset = 0;
+      S.paintedUpTo = 0;
+      lastTs = null;
+    }
+    $("stat").textContent = "正在读取 " + (reset ? "文件" : "更多帧") + "…";
+
+    return api("/recordings/frames?" + queryString(S.offset)).then(function (d) {
+      S.total = d.total;
+      S.matched = d.matched;
+      S.truncated = d.truncated;
+      appendRows(d.frames, S.offset, lastTs);
+      if (d.frames.length) lastTs = d.frames[d.frames.length - 1].timestamp;
+      S.offset += d.frames.length;
+      S.loaded += d.frames.length;
+
+      var label = S.bit
+        ? "匹配 " + d.matched + " / 共 " + d.total + " 帧"
+        : "共 " + d.total + " 帧";
+      if (S.bit) {
+        label += "（" + (S.bit.target === "id" ? "ID" : "数据") + " bit " +
+          S.bit.start + "~" + S.bit.end + " == 0x" + S.bit.value.toString(16).toUpperCase() + "）";
+      }
+      if (d.truncated) label += "　⚠ 文件超过扫描上限，后面没读";
+      S.statLabel = label;
+      $("stat").textContent = label + "　已显示 " + S.loaded;
+      $("btnMore").disabled = S.offset >= S.matched || !d.frames.length;
+
+      var tbody = $("rows");
+      $("emptyHint").style.display = tbody.childNodes.length ? "none" : "block";
+      if (!tbody.childNodes.length) {
+        $("emptyHint").textContent = S.bit ? "没有帧落在这个位段条件上" : "文件里没有可读的帧";
+      }
+    }).catch(function (e) {
+      msg("读取失败：" + e.message, "err");
+      $("stat").textContent = "读取失败";
+      $("emptyHint").textContent = "读取失败：" + e.message;
+    });
+  }
+
+  // ---------------------------------------------------------------- 回放
+  function loadBuses() {
+    return api("/buses").then(function (list) {
+      var sel = $("busSel");
+      sel.innerHTML = "";
+      if (!list.length) {
+        var o = el("option", null, "（没有已打开的会话）");
+        o.value = "";
+        sel.appendChild(o);
+        return;
+      }
+      list.forEach(function (s) {
+        var o = el("option", null, s.id + "  " + s.channel);
+        o.value = s.id;
+        sel.appendChild(o);
+      });
+      if (BUS_ID) sel.value = BUS_ID;
+      else BUS_ID = sel.value;
+    }).catch(function (e) {
+      msg("读取会话列表失败：" + e.message, "err");
+    });
+  }
+
+  function startReplay() {
+    BUS_ID = $("busSel").value;
+    if (!BUS_ID) return msg("没有可用的 CAN 会话，先在主界面打开通道", "err");
+    if (!FILE_PATH) return msg("没有文件路径", "err");
+
+    var body = {
+      path: FILE_PATH,
+      speed: Number($("rpSpeed").value) || 1,
+      count: Number($("rpCount").value) || 1,
+      loop: $("rpLoop").checked
+    };
+    var gap = $("rpGap").value.trim();
+    if (gap !== "") body.gap_ms = Number(gap);
+
+    msg("正在启动回放…");
+    api("/buses/" + encodeURIComponent(BUS_ID) + "/replay", { method: "POST", body: body })
+      .then(function (job) {
+        S.job = job;
+        S.paintedUpTo = 0;
+        var rows = $("rows").childNodes;
+        for (var i = 0; i < rows.length; i++) rows[i].classList.remove("played");
+        $("btnReplay").disabled = true;
+        msg("回放中：" + job.id + " → " + BUS_ID, "ok");
+        startPolling();
+      })
+      .catch(function (e) {
+        msg("回放启动失败：" + e.message, "err");
+      });
+  }
+
+  function stopReplay() {
+    if (!BUS_ID) return;
+    api("/buses/" + encodeURIComponent(BUS_ID) + "/replay", { method: "DELETE" })
+      .then(function (d) {
+        msg("已停止 " + d.stopped + " 个回放任务", "ok");
+        refreshJob();
+      })
+      .catch(function (e) { msg("停止失败：" + e.message, "err"); });
+  }
+
+  function paintProgress(sent) {
+    var total = S.total || 0;
+    var rows = $("rows").childNodes;
+
+    // 有筛选时表格里只有匹配帧，而回放发的是整个文件——序号对不上，
+    // 就别去标行，只保留进度数字，免得把「第 3 行已播」读错成第 3 帧已播。
+    if (!S.bit) {
+      if (sent < S.paintedUpTo) {
+        // 循环回放：sent 回到 0 附近，之前的「已播」标记要撤掉
+        for (var j = 0; j < rows.length; j++) rows[j].classList.remove("played");
+        S.paintedUpTo = 0;
+      }
+      var upTo = Math.min(sent, rows.length);
+      for (var i = S.paintedUpTo; i < upTo; i++) rows[i].classList.add("played");
+      S.paintedUpTo = upTo;
+    }
+
+    $("progFill").style.width = total ? Math.min(100, (sent / total) * 100) + "%" : "0";
+    $("progText").textContent = total ? (sent + " / " + total + " 帧") : (sent + " 帧");
+  }
+
+  function refreshJob() {
+    if (!BUS_ID) return Promise.resolve();
+    return api("/buses/" + encodeURIComponent(BUS_ID) + "/replay").then(function (d) {
+      var jobs = d.jobs || [];
+      var mine = null;
+      for (var i = 0; i < jobs.length; i++) {
+        if (jobs[i].path === FILE_PATH) { mine = jobs[i]; break; }
+      }
+      $("connBadge").textContent = "会话 " + BUS_ID;
+      $("connBadge").className = "badge ok";
+      if (!mine) {
+        $("btnReplay").disabled = false;
+        return;
+      }
+      S.job = mine;
+      paintProgress(mine.sent);
+      if (mine.running) {
+        $("btnReplay").disabled = true;
+        msg("回放中：" + mine.id + "　已发 " + mine.sent + " 帧", "ok");
+      } else {
+        $("btnReplay").disabled = false;
+        if (mine.error) msg("回放结束（有错误）：" + mine.error, "err");
+        else msg("回放结束：" + mine.id + "　共发 " + mine.sent + " 帧", "ok");
+      }
+    }).catch(function () {
+      $("connBadge").textContent = "会话不可用";
+      $("connBadge").className = "badge err";
+    });
+  }
+
+  function startPolling() {
+    if (S.pollTimer) clearInterval(S.pollTimer);
+    S.pollTimer = setInterval(refreshJob, POLL_MS);
+  }
+
+  // ---------------------------------------------------------------- 事件
+  $("btnFilter").onclick = function () {
+    var got = readBitForm();
+    if (got.error) return msg(got.error, "err");
+    S.bit = got.bit;
+    $("thBit").textContent = "位 " + got.bit.start + "~" + got.bit.end;
+    loadFrames(true).then(function () { msg("已按位筛选：" + (S.statLabel || ""), "ok"); });
+  };
+
+  $("btnFilterClear").onclick = function () {
+    S.bit = null;
+    $("thBit").textContent = "位段";
+    loadFrames(true).then(function () { msg("已清除按位筛选", "ok"); });
+  };
+
+  $("btnMore").onclick = function () { loadFrames(false); };
+  $("btnReplay").onclick = startReplay;
+  $("btnStop").onclick = stopReplay;
+  $("busSel").onchange = function () { BUS_ID = this.value; };
+
+  // ---------------------------------------------------------------- 启动
+  $("filePath").textContent = FILE_PATH || "（缺 path 参数）";
+  $("filePath").title = FILE_PATH;
+
+  if (params.get("speed")) $("rpSpeed").value = params.get("speed");
+  if (params.get("gap")) $("rpGap").value = params.get("gap");
+  if (params.get("count")) $("rpCount").value = params.get("count");
+  if (params.get("loop") === "1") $("rpLoop").checked = true;
+
+  // 带筛选参数打开时直接套用，便于从命令行/主界面直接定位到某段位
+  if (params.get("bit_start") && params.get("bit_end") && params.get("bit_value")) {
+    $("bitTarget").value = params.get("bit_target") || "data";
+    $("bitStart").value = params.get("bit_start");
+    $("bitEnd").value = params.get("bit_end");
+    $("bitValue").value = params.get("bit_value");
+    var got = readBitForm();
+    if (!got.error) {
+      S.bit = got.bit;
+      $("thBit").textContent = "位 " + got.bit.start + "~" + got.bit.end;
+    }
+  }
+
+  loadBuses().then(loadFrames.bind(null, true)).then(function () {
+    if (AUTOPLAY) startReplay();
+  });
+  startPolling();
+})();
+</script>
+</body>
+</html>

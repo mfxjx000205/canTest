@@ -29,9 +29,9 @@ logger = logging.getLogger("cantest")
 API_PREFIX = "/api/v1"
 
 # 前端是个单文件页面，随包一起分发（见 pyproject 的 package-data）。
-UI_FILE = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ui", "index.html"
-)
+UI_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ui")
+UI_FILE = os.path.join(UI_DIR, "index.html")
+UI_REPLAY_FILE = os.path.join(UI_DIR, "replay.html")
 
 DESCRIPTION = """
 CAN 总线测试控制面。底层用 python-can 驱动硬件（Windows 上默认 PCAN，
@@ -133,6 +133,7 @@ def create_app() -> FastAPI:
             "version": __version__,
             "api_prefix": API_PREFIX,
             "ui": "/ui",
+            "ui_replay": "/ui/replay?path=<录制文件>",
             "docs": "/docs",
             "health": f"{API_PREFIX}/health",
         }
@@ -140,9 +141,15 @@ def create_app() -> FastAPI:
     @app.get("/ui", include_in_schema=False)
     @app.get("/ui/", include_in_schema=False)
     def ui_index() -> FileResponse:
-        # 前端只有这一个文件，用 FileResponse 直接吐出去即可。
+        # 前端只有这两个文件，用 FileResponse 直接吐出去即可。
         # 不挂 StaticFiles 是因为那样得额外维护目录映射，收益不值当。
         return FileResponse(UI_FILE, media_type="text/html; charset=utf-8")
+
+    @app.get("/ui/replay", include_in_schema=False)
+    @app.get("/ui/replay/", include_in_schema=False)
+    def ui_replay() -> FileResponse:
+        """回放窗口。主界面点「回放」时用 window.open 打开这一页。"""
+        return FileResponse(UI_REPLAY_FILE, media_type="text/html; charset=utf-8")
 
     return app
 

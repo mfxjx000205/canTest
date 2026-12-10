@@ -10,10 +10,18 @@ from typing import Any, Dict, List, Literal, Optional, Union
 import can
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 
-from .frame import FD_DLC_LENGTHS, format_data, parse_can_id, parse_data
+from .frame import (
+    BitField,
+    FD_DLC_LENGTHS,
+    format_data,
+    parse_bit_content,
+    parse_can_id,
+    parse_data,
+)
 
 __all__ = [
     "FilterSpec",
+    "BitFilterSpec",
     "FrameSpec",
     "Frame",
     "BusConfig",
@@ -87,6 +95,59 @@ class FilterSpec(_IdParsingModel):
         if self.is_extended_id is not None:
             entry["extended"] = self.is_extended_id
         return entry
+
+
+# --------------------------------------------------------------------------
+# 按位筛选
+# --------------------------------------------------------------------------
+class BitFilterSpec(BaseModel):
+    """按位筛选：取帧的一段连续位，与给定的十六进制值比较。
+
+    位序见 :class:`cantest.frame.BitField`：两个目标都以 bit 0 为最低位。
+    ``start == end`` 合法（只看单个位），此时内容只能是 0 或 1。
+
+    ``value`` 收十六进制写法，**不用写 0x**（写了也认）：``"0F"`` / ``"f"`` / ``15``。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    start: int = Field(ge=0, le=63, description="起始位（bit 0 = 最低位）")
+    end: int = Field(ge=0, le=63, description="终止位，可与起始位相等")
+    value: int = Field(ge=0, description="筛选内容，十六进制写法，不用写 0x")
+    target: Literal["data", "id"] = Field(
+        default="data", description="筛选数据域还是仲裁 ID"
+    )
+
+    @field_validator("value", mode="before")
+    @classmethod
+    def _parse_value(cls, raw: Any) -> Any:
+        try:
+            return parse_bit_content(raw)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(str(exc)) from exc
+
+    @field_validator("target", mode="before")
+    @classmethod
+    def _parse_target(cls, raw: Any) -> Any:
+        if raw is None:
+            return "data"
+        text = str(raw).strip().lower()
+        if text in ("data", "d", "payload", "数据", "数据域"):
+            return "data"
+        if text in ("id", "仲裁id", "帧id"):
+            return "id"
+        raise ValueError(f"按位筛选的目标只能是 data 或 id，收到 {raw!r}")
+
+    @model_validator(mode="after")
+    def _check(self) -> "BitFilterSpec":
+        # 借 BitField 的校验，保证「模型能建」和「匹配器能建」是同一套规则
+        self.to_bit_field()
+        return self
+
+    def to_bit_field(self) -> BitField:
+        return BitField(
+            start=self.start, end=self.end, value=self.value, target=self.target
+        )
 
 
 # --------------------------------------------------------------------------
@@ -277,6 +338,9 @@ class ExpectRequest(BaseModel):
     data_mask: Optional[str] = Field(default=None, description="数据掩码（hex）")
     is_extended_id: Optional[bool] = None
     is_fd: Optional[bool] = None
+    bits: Optional[BitFilterSpec] = Field(
+        default=None, description="按位筛选条件，与其它条件取「与」"
+    )
     timeout_ms: float = Field(default=1000, ge=0, le=600000)
     count: int = Field(default=1, ge=1, le=10000, description="需要凑齐的匹配帧数")
     since_seq: Optional[int] = Field(

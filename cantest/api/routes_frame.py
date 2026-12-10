@@ -18,7 +18,7 @@ from ..models import (
     ReceiveRequest,
     TransactRequest,
 )
-from .common import build_matcher, get_manager, ok
+from .common import build_bit_field, build_matcher, get_manager, ok
 
 router = APIRouter(prefix="/buses", tags=["frame"])
 
@@ -105,6 +105,7 @@ def expect_frame(
                     "id_mask": req.id_mask,
                     "data": req.data,
                     "data_mask": req.data_mask,
+                    "bits": req.bits.model_dump() if req.bits is not None else None,
                 },
                 "received": _frames(messages),
                 "elapsed_ms": round(elapsed_ms, 3),
@@ -164,13 +165,25 @@ def frame_history(
     can_id: Optional[int] = Query(default=None),
     id_mask: Optional[int] = Query(default=None),
     is_extended_id: Optional[bool] = Query(default=None),
+    bit_start: Optional[int] = Query(default=None, ge=0, le=63, description="按位筛选：起始位"),
+    bit_end: Optional[int] = Query(default=None, ge=0, le=63, description="按位筛选：终止位"),
+    bit_value: Optional[str] = Query(
+        default=None, description="按位筛选：内容（十六进制，不用写 0x）"
+    ),
+    bit_target: str = Query(default="data", pattern="^(data|id)$"),
     manager: BusManager = Depends(get_manager),
 ) -> Dict[str, Any]:
+    """按位筛选与 ``can_id`` 等条件取「与」。
+
+    ``limit`` 是**先取后筛**：筛选条件很窄时返回的条数可能少于 ``limit``
+    （历史查询始终受 ``limit`` 约束，不做全缓冲扫描）。
+    """
     session = manager.get(bus_id)
+    bits = build_bit_field(bit_start, bit_end, bit_value, bit_target)
     matcher = None
-    if can_id is not None:
+    if can_id is not None or bits is not None:
         matcher = FrameMatcher(
-            can_id=can_id, id_mask=id_mask, is_extended_id=is_extended_id
+            can_id=can_id, id_mask=id_mask, is_extended_id=is_extended_id, bits=bits
         )
     messages = session.history(limit, matcher, since)
     return ok({"frames": _frames(messages), "count": len(messages)})
