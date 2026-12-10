@@ -152,6 +152,22 @@
   .tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
   .tabbody { flex: 1; overflow: auto; padding: 12px 14px; }
   .tabbody[hidden] { display: none; }
+
+  /* 过滤标签：ID/掩码 与 按位筛选 并排。
+     原来这两块是竖着排的，底部面板固定 268px 高，第二块落在折叠线以下，
+     用户不滚动就以为功能不存在。并排之后两块都在首屏。 */
+  .filtercols { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+  .fcol { flex: 1 1 380px; min-width: 0; }
+  .fcol + .fcol { border-left: 1px solid var(--line); padding-left: 20px; }
+  .fcol-h {
+    font-size: 11px; letter-spacing: 1px; color: var(--dim2);
+    text-transform: uppercase; margin-bottom: 9px;
+  }
+  .fcol .grid { gap: 8px 14px; }
+  .fcol .grid .field { min-width: 84px; }
+  .fcol .grid .field.narrow { min-width: 66px; }
+  .fcol .grid input { width: 100%; }
+  p.small { margin: 10px 0 0; font-size: 11.5px; line-height: 1.7; }
   .grid { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; }
   .grid .field { margin: 0; min-width: 90px; }
   .grid .field.wide { min-width: 260px; flex: 1; }
@@ -343,54 +359,58 @@
 
         <!-- 过滤 -->
         <div class="tabbody" id="tab-filter" hidden>
-          <div class="grid">
-            <div class="field narrow"><span>can_id</span><input id="fltId" class="mono" value="0x181"></div>
-            <div class="field narrow"><span>掩码</span><input id="fltMask" class="mono" value="0x7FF"></div>
-            <div class="field narrow"><span>帧类型</span>
-              <select id="fltExt"><option value="">不限</option><option value="false">标准</option><option value="true">扩展</option></select>
+          <div class="filtercols">
+            <div class="fcol">
+              <div class="fcol-h">ID / 掩码过滤 · 作用在收帧入口</div>
+              <div class="grid">
+                <div class="field narrow"><span>can_id</span><input id="fltId" class="mono" value="0x181"></div>
+                <div class="field narrow"><span>掩码</span><input id="fltMask" class="mono" value="0x7FF"></div>
+                <div class="field narrow"><span>帧类型</span>
+                  <select id="fltExt"><option value="">不限</option><option value="false">标准</option><option value="true">扩展</option></select>
+                </div>
+                <div class="actions"><button id="btnAddFilter">添加</button></div>
+              </div>
+              <div class="chips" id="filterChips"></div>
+              <div class="actions" style="margin-top:10px">
+                <button class="primary" id="btnApplyFilter">应用到会话</button>
+                <button class="danger" id="btnClearFilter">清除全部</button>
+              </div>
+              <p class="muted small">
+                语义 <span class="mono">(id &amp; mask) == (can_id &amp; mask)</span>，只对新到达的帧生效；
+                缓冲里的旧帧还在，想让统计干净先点左侧「清缓冲」。
+              </p>
             </div>
-            <div class="actions"><button id="btnAddFilter">添加</button></div>
-          </div>
-          <div class="chips" id="filterChips"></div>
-          <div class="actions" style="margin-top:12px">
-            <button class="primary" id="btnApplyFilter">应用到会话</button>
-            <button class="danger" id="btnClearFilter">清除全部</button>
-            <span class="muted" style="margin-left:8px">语义：<span class="mono">(id &amp; mask) == (can_id &amp; mask)</span></span>
-          </div>
-          <p class="muted" style="margin-top:10px;line-height:1.7">
-            过滤器作用在收帧入口，因此实时流、轮询、历史查询都会被它裁剪。<br>
-            只对新到达的帧生效，缓冲区里已有的帧还在——想让统计干净，先点左侧「清缓冲」。
-          </p>
 
-          <hr class="sep">
-          <div class="grid">
-            <div class="field narrow"><span>按位筛选：字段</span>
-              <select id="bitTarget">
-                <option value="data">数据域</option>
-                <option value="id">仲裁 ID</option>
-              </select>
-            </div>
-            <div class="field narrow"><span>起始位</span><input id="bitStart" class="mono" value="0"></div>
-            <div class="field narrow"><span>终止位（可与起始位相等）</span>
-              <input id="bitEnd" class="mono" value="7">
-            </div>
-            <div class="field narrow"><span>筛选内容 hex（不用写 0x）</span>
-              <input id="bitValue" class="mono" placeholder="如 0F">
-            </div>
-            <div class="actions">
-              <button id="btnBitApply">按位筛选</button>
-              <button id="btnBitClear">清除</button>
+            <div class="fcol">
+              <div class="fcol-h">按位筛选 · 只裁剪屏幕显示</div>
+              <div class="grid">
+                <div class="field narrow"><span>字段</span>
+                  <select id="bitTarget">
+                    <option value="data">数据域</option>
+                    <option value="id">仲裁 ID</option>
+                  </select>
+                </div>
+                <div class="field narrow"><span>起始位</span><input id="bitStart" class="mono" value="0"></div>
+                <div class="field narrow"><span>终止位（可相等）</span>
+                  <input id="bitEnd" class="mono" value="7">
+                </div>
+                <div class="field narrow"><span>内容 hex（不用 0x）</span>
+                  <input id="bitValue" class="mono" placeholder="如 0F">
+                </div>
+                <div class="actions">
+                  <button class="primary" id="btnBitApply">按位筛选</button>
+                  <button id="btnBitClear">清除</button>
+                </div>
+              </div>
+              <div class="chips" id="bitChip"></div>
+              <p class="muted small">
+                <b>bit 0 = 最低位</b>：数据域里 bit <span class="mono">i</span> 是第
+                <span class="mono">i/8</span> 字节的第 <span class="mono">i%8</span> 位
+                （<span class="mono">0~7</span> 为第一字节），ID 的 bit 0 就是最低位。<br>
+                接口侧查历史用 <span class="mono">bit_start / bit_end / bit_value</span>。
+              </p>
             </div>
           </div>
-          <div class="chips" id="bitChip"></div>
-          <p class="muted" style="margin-top:10px;line-height:1.7">
-            位序：<b>bit 0 是各自的最低位</b>。数据域里 bit <span class="mono">i</span>
-            就是第 <span class="mono">i/8</span> 个字节的第 <span class="mono">i%8</span> 位，
-            所以 <span class="mono">0~7</span> 是第一字节原值、
-            <span class="mono">0~3</span> 是它的低 4 位；仲裁 ID 里 bit 0 就是 ID 的最低位。<br>
-            该项只裁剪<b>屏幕显示</b>（实时流、轮询到的帧），不动会话的硬件过滤器；
-            用接口查历史时带 <span class="mono">bit_start / bit_end / bit_value</span> 即可在服务端筛。
-          </p>
         </div>
 
         <!-- 录波 -->
