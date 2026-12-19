@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import os
 import platform
+import subprocess
+import sys
 import time
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 
 from .. import __version__
 from ..backends import BACKEND_CAPS, available_backends, default_interface, list_channels, probe
@@ -175,4 +179,122 @@ def recording_frames(
             "frames": picked,
         }
     )
+
+
+class FilePickRequest(BaseModel):
+    mode: str = Field(default="open", pattern="^(open|save)$", description="open=选择已有文件, save=选择保存路径")
+    title: Optional[str] = Field(default=None, description="对话框标题")
+    initial_dir: Optional[str] = Field(default=None, description="初始目录，留空默认 recordings/")
+    initial_file: Optional[str] = Field(default=None, description="默认文件名")
+    default_ext: Optional[str] = Field(default=None, description="默认扩展名（如 .jsonl）")
+    file_types: Optional[List[List[str]]] = Field(
+        default=None,
+        description="文件类型过滤，如 [['CAN 录波文件', '*.jsonl *.csv *.asc *.blf'], ['所有文件', '*.*']]",
+    )
+
+
+_PICKER_SCRIPT = r"""
+import json, os, sys, tkinter as tk
+from tkinter import filedialog
+
+cfg = json.loads(sys.argv[1])
+root = tk.Tk()
+root.withdraw()
+try:
+    root.attributes("-topmost", True)
+except Exception:
+    pass
+root.update()
+
+kwargs = {}
+if cfg.get("title"):
+    kwargs["title"] = cfg["title"]
+if cfg.get("initial_dir") and os.path.isdir(cfg["initial_dir"]):
+    kwargs["initialdir"] = cfg["initial_dir"]
+if cfg.get("initial_file"):
+    kwargs["initialfile"] = cfg["initial_file"]
+if cfg.get("file_types"):
+    kwargs["filetypes"] = [tuple(x) for x in cfg["file_types"]]
+
+if cfg.get("mode") == "save":
+    if cfg.get("default_ext"):
+        kwargs["defaultextension"] = cfg["default_ext"]
+    path = filedialog.asksaveasfilename(**kwargs)
+else:
+    path = filedialog.askopenfilename(**kwargs)
+
+root.destroy()
+print(json.dumps({"path": path or None}, ensure_ascii=False))
+"""
+
+
+@router.post("/fs/pick-file", summary="弹出本地系统文件选择框（Windows 原生）")
+def pick_file(req: FilePickRequest) -> Dict[str, Any]:
+    """在本地桌面弹出原生文件打开/保存对话框并返回用户选中的真实路径。
+
+    浏览器出于安全策略无法提供 <input type="file"> 的真实绝对路径，
+    通过独立短生命周期子进程调用系统文件对话框，既避免阻塞主线程，
+    又能安全返回完整路径供录波与回放使用。
+    """
+    from ..errors import BadRequest
+    from ..recorder import RECORD_DIR
+
+    initial_dir = req.initial_dir
+    initial_file = req.initial_file
+    if initial_dir and os.path.isfile(initial_dir):
+        if not initial_file:
+            initial_file = os.path.basename(initial_dir)
+        initial_dir = os.path.dirname(initial_dir)
+    if not initial_dir or not os.path.isdir(initial_dir):
+        os.makedirs(RECORD_DIR, exist_ok=True)
+        initial_dir = os.path.abspath(RECORD_DIR)
+
+    default_types = [
+        ["CAN 录波文件 (*.jsonl;*.csv;*.asc;*.blf)", "*.jsonl *.csv *.asc *.blf"],
+        ["JSONL 文件 (*.jsonl)", "*.jsonl"],
+        ["CSV 文件 (*.csv)", "*.csv"],
+        ["ASC 文件 (*.asc)", "*.asc"],
+        ["BLF 文件 (*.blf)", "*.blf"],
+        ["所有文件 (*.*)", "*.*"],
+    ]
+
+    payload = {
+        "mode": req.mode,
+        "title": req.title or ("选择录波保存路径" if req.mode == "save" else "选择回放录波文件"),
+        "initial_dir": initial_dir,
+        "initial_file": initial_file,
+        "default_ext": req.default_ext,
+        "file_types": req.file_types or default_types,
+    }
+
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-c", _PICKER_SCRIPT, json.dumps(payload, ensure_ascii=False)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=300,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise BadRequest("文件选择超时，请重试") from exc
+    except Exception as exc:
+        raise BadRequest(f"无法弹出系统文件选择框：{exc}") from exc
+
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout or "").strip()
+        raise BadRequest(f"系统文件选择框调用失败：{err or '未知错误'}")
+
+    out_line = (proc.stdout or "").strip().splitlines()
+    if not out_line:
+        return ok({"path": None, "cancelled": True})
+    try:
+        data = json.loads(out_line[-1])
+    except json.JSONDecodeError as exc:
+        raise BadRequest(f"解析文件选择结果失败：{exc}") from exc
+
+    chosen = data.get("path")
+    if not chosen:
+        return ok({"path": None, "cancelled": True})
+    return ok({"path": os.path.normpath(chosen), "cancelled": False})
+
 

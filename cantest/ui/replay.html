@@ -226,6 +226,7 @@
     <small>replay</small>
   </div>
   <div class="path" id="filePath">—</div>
+  <button class="sm" id="btnPickFile" title="弹出 Windows 文件选择框切换回放文件">选择文件</button>
   <span class="badge" id="connBadge">未连接</span>
 </header>
 
@@ -651,6 +652,23 @@
   $("btnReplay").onclick = startReplay;
   $("btnStop").onclick = stopReplay;
   $("busSel").onchange = function () { BUS_ID = this.value; };
+  $("btnPickFile").onclick = function () {
+    msg("正在弹出 Windows 文件选择框…");
+    var body = { mode: "open", title: "选择回放录波文件" };
+    if (FILE_PATH) body.initial_dir = FILE_PATH;
+    api("/fs/pick-file", { method: "POST", body: body }).then(function (d) {
+      if (d && !d.cancelled && d.path) {
+        FILE_PATH = d.path;
+        $("filePath").textContent = FILE_PATH;
+        $("filePath").title = FILE_PATH;
+        loadFrames(true).then(function () { msg("已切换回放文件：" + FILE_PATH, "ok"); });
+      } else {
+        msg("已取消文件选择");
+      }
+    }).catch(function (e) {
+      msg("打开文件选择框失败：" + e.message, "err");
+    });
+  };
 
   // ---------------------------------------------------------------- 启动
   $("filePath").textContent = FILE_PATH || "（缺 path 参数）";

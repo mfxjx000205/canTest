@@ -491,8 +491,8 @@
   aside.right-dock.collapsed { display: none; }
 
   .tabs {
-    display: grid; grid-template-columns: repeat(4, 1fr);
-    gap: 4px; padding: 8px 10px;
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    gap: 3px; padding: 8px 8px;
     background: var(--panel);
     border-bottom: 1px solid var(--line);
     flex: none;
@@ -500,7 +500,7 @@
   .tabs button {
     background: transparent; border: 1px solid transparent;
     border-radius: var(--radius-sm);
-    padding: 7px 6px; color: var(--dim); font-size: 12.5px; font-weight: 600;
+    padding: 7px 4px; color: var(--dim); font-size: 12px; font-weight: 600;
     position: relative;
   }
   .tabs button:hover { color: var(--text); background: var(--panel2); }
@@ -588,6 +588,87 @@
     overflow-y: auto; min-height: 200px;
   }
   .log-line-err { color: #fda4af; }
+
+  /* Path input + picker button */
+  .input-with-btn { display: flex; gap: 6px; align-items: stretch; }
+  .input-with-btn input { flex: 1; min-width: 0; }
+
+  /* Protocol Analyzer & AI Styles */
+  .proto-kpis {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+    margin-bottom: 10px;
+  }
+  .proto-kpi {
+    background: var(--bg-elev); border: 1px solid var(--line);
+    border-radius: var(--radius-sm); padding: 7px 8px; text-align: center;
+  }
+  .proto-kpi span { display: block; font-size: 10.5px; color: var(--dim); }
+  .proto-kpi b { display: block; font-family: var(--mono); font-size: 15px; margin-top: 2px; }
+  .proto-kpi.new b { color: var(--accent); }
+  .proto-kpi.old b { color: var(--tx); }
+  .proto-kpi.err b { color: var(--err); }
+
+  .ver-bar {
+    display: flex; height: 7px; border-radius: 999px; overflow: hidden;
+    background: var(--bg); border: 1px solid var(--line2); margin-bottom: 8px;
+  }
+  .ver-bar .seg-new { background: var(--accent); transition: width .25s; }
+  .ver-bar .seg-old { background: var(--tx); transition: width .25s; }
+  .ver-bar .seg-compat { background: var(--ok); transition: width .25s; }
+
+  .ver-badge-sm {
+    display: inline-block; padding: 0 5px; border-radius: 4px; font-size: 10px;
+    font-weight: 600; line-height: 16px;
+  }
+  .ver-badge-sm.new { background: var(--accent-bg); color: #7dd3fc; border: 1px solid var(--accent-bd); }
+  .ver-badge-sm.old { background: var(--warn-bg); color: #fcd34d; border: 1px solid rgba(245,158,11,.35); }
+  .ver-badge-sm.compat { background: var(--ok-bg); color: #6ee7b7; border: 1px solid rgba(16,185,129,.35); }
+  .ver-badge-sm.unknown { background: var(--panel2); color: var(--dim); border: 1px solid var(--line2); }
+
+  .proto-table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 6px; }
+  .proto-table th {
+    text-align: left; font-size: 10.5px; color: var(--dim); padding: 4px 6px;
+    border-bottom: 1px solid var(--line2); font-weight: 600;
+  }
+  .proto-table td { padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  .proto-table tr:last-child td { border-bottom: none; }
+
+  .board-item {
+    background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius-sm);
+    padding: 7px 9px; margin-top: 6px; font-size: 11.5px;
+  }
+  .board-item.mixed { border-color: rgba(244, 63, 94, 0.45); background: rgba(244, 63, 94, 0.06); }
+  .board-item-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 3px; }
+
+  details.cfg-fold {
+    margin-top: 8px; background: var(--bg-elev); border: 1px solid var(--line);
+    border-radius: var(--radius-sm); padding: 6px 9px;
+  }
+  details.cfg-fold summary {
+    cursor: pointer; font-size: 11.5px; color: var(--dim); font-weight: 600; user-select: none;
+  }
+  details.cfg-fold[open] summary { color: var(--text2); margin-bottom: 8px; }
+
+  textarea.ai-input {
+    width: 100%; min-height: 62px; resize: vertical;
+    background: #0c1017; border: 1px solid var(--line2); border-radius: var(--radius-sm);
+    padding: 7px 9px; color: var(--text); font: 12px/1.5 var(--sans); outline: none;
+  }
+  textarea.ai-input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(56,189,248,.16); }
+
+  .ai-output {
+    margin-top: 8px; padding: 10px 11px;
+    background: #080b10; border: 1px solid var(--line2); border-radius: var(--radius-sm);
+    font-size: 12px; line-height: 1.65; color: var(--text2);
+    white-space: pre-wrap; word-break: break-word; max-height: 320px; overflow-y: auto;
+  }
+  .ai-output:empty { display: none; }
+  .prompt-pills { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 7px; }
+  .prompt-pill {
+    padding: 2px 8px; font-size: 11px; border-radius: 999px;
+    background: var(--bg-elev); border: 1px solid var(--line2); color: var(--dim);
+  }
+  .prompt-pill:hover { border-color: var(--accent-bd); color: #bae6fd; background: var(--accent-bg); }
 
   /* ---------- Footer ---------- */
   footer {
@@ -801,7 +882,8 @@
       <div class="tabs">
         <button data-tab="send" class="active">发送</button>
         <button data-tab="filter">过滤<span class="tab-dot" id="dotFilter"></span></button>
-        <button data-tab="record">录波 / 回放<span class="tab-dot rec" id="dotRec"></span></button>
+        <button data-tab="record">录波/回放<span class="tab-dot rec" id="dotRec"></span></button>
+        <button data-tab="protocol">私有协议<span class="tab-dot" id="dotProto"></span></button>
         <button data-tab="log">日志</button>
       </div>
 
@@ -967,8 +1049,11 @@
               </select>
             </div>
             <div class="field" style="flex:1.4">
-              <span>输出路径（留空自动生成）</span>
-              <input id="recPath" class="mono" placeholder="recordings/...">
+              <span>输出路径（留空自动生成，或点击选择）</span>
+              <div class="input-with-btn">
+                <input id="recPath" class="mono" placeholder="recordings/...">
+                <button type="button" class="sm" id="btnPickRecPath" title="弹出 Windows 保存文件选择框">选择文件</button>
+              </div>
             </div>
           </div>
           <div class="actions" style="margin-bottom:10px">
@@ -987,8 +1072,11 @@
             <span class="card-tag">独立窗口</span>
           </div>
           <div class="field">
-            <span>回放文件路径</span>
-            <input id="rpPath" class="mono" placeholder="从下方列表选用或手动填写">
+            <span>回放文件路径（可自由选择本地文件）</span>
+            <div class="input-with-btn">
+              <input id="rpPath" class="mono" placeholder="从下方列表选用或点击选择文件">
+              <button type="button" class="sm" id="btnPickRpPath" title="弹出 Windows 文件选择框">选择文件</button>
+            </div>
           </div>
           <div class="row" style="margin-bottom:8px">
             <div class="field"><span>速率</span><input id="rpSpeed" class="mono" value="1"></div>
@@ -1013,6 +1101,125 @@
           <div class="filelist-wrap">
             <table class="filelist" id="recFiles"><tbody></tbody></table>
           </div>
+        </div>
+      </div>
+
+      <!-- 按照私有协议分析 -->
+      <div class="tabbody" id="tab-protocol" hidden>
+        <div class="card">
+          <div class="card-h">
+            <span>按照私有协议分析</span>
+            <span class="card-tag ui">新老协议兼容</span>
+          </div>
+          <div class="row" style="margin-bottom:8px">
+            <div class="field">
+              <span>数据源</span>
+              <select id="protoSource">
+                <option value="bus">当前会话缓冲</option>
+                <option value="screen">当前窗口帧</option>
+                <option value="file">指定录波文件</option>
+              </select>
+            </div>
+            <div class="field">
+              <span>协议总线</span>
+              <select id="protoBusMode">
+                <option value="dspcan">DSPCAN（新+老）</option>
+                <option value="cpucan">CPUCAN（新+老 SOE）</option>
+                <option value="auto">自动识别</option>
+              </select>
+            </div>
+          </div>
+          <div class="field" id="protoFileRow" style="display:none;margin-bottom:8px">
+            <span>分析文件路径</span>
+            <div class="input-with-btn">
+              <input id="protoFilePath" class="mono" placeholder="选择 .jsonl / .csv / .asc / .blf">
+              <button type="button" class="sm" id="btnPickProtoFile">选择文件</button>
+            </div>
+          </div>
+
+          <details class="cfg-fold">
+            <summary>CAN ID 位段映射设置（按 1.09 协议可调）</summary>
+            <div class="row" style="margin-bottom:6px">
+              <div class="field"><span>帧类型起始位</span><input id="pmTypeStart" class="mono" value="4"></div>
+              <div class="field"><span>帧类型终止位</span><input id="pmTypeEnd" class="mono" value="7"></div>
+            </div>
+            <div class="row" style="margin-bottom:6px">
+              <div class="field"><span>板卡地址起始位</span><input id="pmAddrStart" class="mono" value="0"></div>
+              <div class="field"><span>板卡地址终止位</span><input id="pmAddrEnd" class="mono" value="3"></div>
+            </div>
+            <div class="row">
+              <div class="field">
+                <span>上下行判定</span>
+                <select id="pmDirMode">
+                  <option value="auto">自动（RX=上行 / TX=下行）</option>
+                  <option value="bit">按 CAN ID 方向位</option>
+                  <option value="uplink">全部按上行 (IO→DSP)</option>
+                  <option value="downlink">全部按下行 (DSP→IO)</option>
+                </select>
+              </div>
+              <div class="field" style="flex:.65"><span>方向位 bit</span><input id="pmDirBit" class="mono" value="8"></div>
+            </div>
+          </details>
+
+          <div class="actions" style="margin-top:10px">
+            <button class="primary" id="btnProtoAnalyze" style="flex:1">
+              <svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 9l-5 5-4-4-3 3"/></svg>
+              开始协议统计与分析
+            </button>
+          </div>
+        </div>
+
+        <div class="card" id="protoResultCard">
+          <div class="card-h">
+            <span>协议统计与诊断结果</span>
+            <span class="card-tag mono" id="protoSourceTag">待分析</span>
+          </div>
+          <div class="proto-kpis">
+            <div class="proto-kpi"><span>总帧数</span><b id="pkTotal">0</b></div>
+            <div class="proto-kpi new"><span>新协议</span><b id="pkNew">0</b></div>
+            <div class="proto-kpi old"><span>老协议</span><b id="pkOld">0</b></div>
+            <div class="proto-kpi err"><span>异常告警</span><b id="pkErr">0</b></div>
+          </div>
+          <div class="ver-bar" title="蓝=新协议 / 橙=老协议 / 绿=通用兼容">
+            <div class="seg-new" id="vbNew" style="width:0%"></div>
+            <div class="seg-old" id="vbOld" style="width:0%"></div>
+            <div class="seg-compat" id="vbCompat" style="width:0%"></div>
+          </div>
+          <div id="protoDiag" class="help-note" style="margin-top:0">点击上方「开始协议统计与分析」，自动区分 NSD500V/NSD500M 新老协议报文并统计各板卡状态。</div>
+          <div id="protoTypeWrap" style="margin-top:8px"></div>
+          <div id="protoBoardWrap" style="margin-top:8px"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-h">
+            <span>独立 AI 深度分析</span>
+            <span class="card-tag" id="aiModeBadge">独立模块</span>
+          </div>
+          <div class="prompt-pills">
+            <button type="button" class="prompt-pill" data-p="请排查当前总线中新老协议并存是否发生同板混发或协商冲突，并给出处理建议。">排查新老协议冲突</button>
+            <button type="button" class="prompt-pill" data-p="请重点检查新开出校验码、SOE和校验、错误帧及跳闸出口报警等异常。">检查校验与异常</button>
+            <button type="button" class="prompt-pill" data-p="请汇总各 IO 板卡的活跃开入/开出通道、周期稳定性并生成简明测试结论。">生成测试结论</button>
+          </div>
+          <textarea class="ai-input" id="aiPrompt" placeholder="输入你想让 AI 分析的问题（将自动附带本次私有协议统计与解码数据）...">请基于 NSD500V/NSD500M 智能 IO 板新老兼容协议，对本次统计结果进行诊断，重点指出新老协议兼容状态、校验异常与板卡通信问题。</textarea>
+
+          <details class="cfg-fold">
+            <summary>AI 接口配置（支持 OpenAI / DeepSeek / 通义 / 本地 Ollama）</summary>
+            <div class="field">
+              <span>Chat Completions URL（留空使用服务端环境变量或离线规则）</span>
+              <input id="aiUrl" class="mono" placeholder="https://api.openai.com/v1/chat/completions">
+            </div>
+            <div class="row">
+              <div class="field"><span>模型名称</span><input id="aiModel" class="mono" placeholder="gpt-4o-mini / deepseek-chat"></div>
+              <div class="field"><span>API Key</span><input id="aiKey" type="password" class="mono" placeholder="sk-..."></div>
+            </div>
+          </details>
+
+          <div class="actions" style="margin-top:9px">
+            <button class="primary sm" id="btnAiRun" style="flex:1">调用 AI 分析</button>
+            <button class="sm" id="btnAiOffline">离线规则诊断</button>
+            <button class="sm" id="btnAiCopy" title="复制本次统计 JSON 供外部 AI 粘贴使用">复制数据</button>
+          </div>
+          <div class="ai-output" id="aiOutput"></div>
         </div>
       </div>
 
@@ -1138,7 +1345,7 @@
     Array.prototype.forEach.call(tabs, function (b) {
       b.classList.toggle("active", b.dataset.tab === name);
     });
-    ["send", "filter", "record", "log"].forEach(function (n) {
+    ["send", "filter", "record", "protocol", "log"].forEach(function (n) {
       $("tab-" + n).hidden = n !== name;
     });
   }
@@ -2452,6 +2659,249 @@
   }
   setInterval(refreshReplay, 2000);
 
+  // ---------------------------------------------------------------- Windows 原生文件选择框
+  async function pickLocalFile(mode, currentPath, defaultExt, title) {
+    var body = { mode: mode, title: title };
+    if (currentPath && currentPath.trim()) body.initial_dir = currentPath.trim();
+    if (defaultExt) body.default_ext = defaultExt;
+    status("正在弹出 Windows 文件选择框…");
+    var r = await api("/fs/pick-file", { method: "POST", body: body });
+    if (r.data && !r.data.cancelled && r.data.path) {
+      status("已选择文件：" + r.data.path, "ok");
+      return r.data.path;
+    }
+    status("已取消文件选择");
+    return null;
+  }
+
+  $("btnPickRecPath").onclick = guarded(async function () {
+    var fmt = $("recFormat").value || "jsonl";
+    var chosen = await pickLocalFile("save", $("recPath").value, "." + fmt, "选择录波保存路径");
+    if (chosen) $("recPath").value = chosen;
+  });
+
+  $("btnPickRpPath").onclick = guarded(async function () {
+    var chosen = await pickLocalFile("open", $("rpPath").value, null, "选择回放录波文件");
+    if (chosen) $("rpPath").value = chosen;
+  });
+
+  $("btnPickProtoFile").onclick = guarded(async function () {
+    var chosen = await pickLocalFile("open", $("protoFilePath").value, null, "选择要分析的录波文件");
+    if (chosen) $("protoFilePath").value = chosen;
+  });
+
+  // ---------------------------------------------------------------- 按照私有协议分析 & 独立 AI 模块
+  S.lastProtoAnalysis = null;
+
+  function loadProtoPrefs() {
+    try {
+      var saved = JSON.parse(localStorage.getItem("cantest.protoMap") || "null");
+      if (saved) {
+        if (saved.type_start != null) $("pmTypeStart").value = saved.type_start;
+        if (saved.type_end != null) $("pmTypeEnd").value = saved.type_end;
+        if (saved.addr_start != null) $("pmAddrStart").value = saved.addr_start;
+        if (saved.addr_end != null) $("pmAddrEnd").value = saved.addr_end;
+        if (saved.direction_mode) $("pmDirMode").value = saved.direction_mode;
+        if (saved.dir_bit != null) $("pmDirBit").value = saved.dir_bit;
+      }
+      var aiSaved = JSON.parse(localStorage.getItem("cantest.aiCfg") || "null");
+      if (aiSaved) {
+        if (aiSaved.url) $("aiUrl").value = aiSaved.url;
+        if (aiSaved.model) $("aiModel").value = aiSaved.model;
+        if (aiSaved.key) $("aiKey").value = aiSaved.key;
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  function readIdMap() {
+    var cfg = {
+      type_start: Number($("pmTypeStart").value) || 0,
+      type_end: Number($("pmTypeEnd").value) || 0,
+      addr_start: Number($("pmAddrStart").value) || 0,
+      addr_end: Number($("pmAddrEnd").value) || 0,
+      direction_mode: $("pmDirMode").value || "auto",
+      dir_bit: Number($("pmDirBit").value) || 8
+    };
+    try { localStorage.setItem("cantest.protoMap", JSON.stringify(cfg)); } catch (e) {}
+    return cfg;
+  }
+
+  function saveAiPrefs() {
+    var cfg = {
+      url: $("aiUrl").value.trim(),
+      model: $("aiModel").value.trim(),
+      key: $("aiKey").value.trim()
+    };
+    try { localStorage.setItem("cantest.aiCfg", JSON.stringify(cfg)); } catch (e) {}
+    return cfg;
+  }
+
+  $("protoSource").onchange = function () {
+    $("protoFileRow").style.display = this.value === "file" ? "flex" : "none";
+  };
+
+  Array.prototype.forEach.call(document.querySelectorAll(".prompt-pill"), function (btn) {
+    btn.onclick = function () { $("aiPrompt").value = btn.dataset.p; };
+  });
+
+  function renderProtoResult(data) {
+    S.lastProtoAnalysis = data;
+    var sum = data.summary || {};
+    var cnt = sum.protocol_counts || {};
+    var total = sum.total_frames || 0;
+    var nNew = cnt.new || 0;
+    var nOld = cnt.old || 0;
+    var nCompat = cnt.compat || 0;
+    var nErr = sum.anomaly_count || 0;
+
+    $("protoSourceTag").textContent = (sum.bus_mode || "dspcan").toUpperCase() + " · " + (sum.duration_s || 0) + "s";
+    $("pkTotal").textContent = String(total);
+    $("pkNew").textContent = String(nNew);
+    $("pkOld").textContent = String(nOld);
+    $("pkErr").textContent = String(nErr);
+    $("dotProto").classList.toggle("on", nErr > 0 || (sum.mixed_boards && sum.mixed_boards.length > 0));
+
+    var pNew = total ? (nNew / total) * 100 : 0;
+    var pOld = total ? (nOld / total) * 100 : 0;
+    var pCompat = total ? (nCompat / total) * 100 : 0;
+    $("vbNew").style.width = pNew.toFixed(1) + "%";
+    $("vbOld").style.width = pOld.toFixed(1) + "%";
+    $("vbCompat").style.width = pCompat.toFixed(1) + "%";
+
+    var diag = $("protoDiag");
+    diag.innerHTML = "";
+    (data.diagnostics || []).forEach(function (line) {
+      diag.appendChild(el("div", null, "• " + line));
+    });
+
+    // 报文类型分布表
+    var tw = $("protoTypeWrap");
+    tw.innerHTML = "";
+    var types = data.message_types || [];
+    if (types.length) {
+      var tbl = el("table", "proto-table");
+      var thead = document.createElement("thead");
+      thead.innerHTML = "<tr><th>报文类型</th><th>版本</th><th style='text-align:right'>帧数</th><th style='text-align:right'>周期ms</th></tr>";
+      tbl.appendChild(thead);
+      var tb = document.createElement("tbody");
+      types.slice(0, 12).forEach(function (t) {
+        var tr = document.createElement("tr");
+        var tdName = el("td", null, t.type_name);
+        tdName.title = "Type=" + t.frame_type + (t.sub_type != null ? " Sub=" + t.sub_type : "") + " (" + t.direction + ")";
+        tr.appendChild(tdName);
+        var tdVer = document.createElement("td");
+        var vLabel = t.protocol_ver === "new" ? "新" : t.protocol_ver === "old" ? "老" : t.protocol_ver === "compat" ? "通用" : "未知";
+        tdVer.appendChild(el("span", "ver-badge-sm " + t.protocol_ver, vLabel));
+        tr.appendChild(tdVer);
+        tr.appendChild(el("td", "num mono", t.count + " (" + t.ratio_pct + "%)"));
+        tr.appendChild(el("td", "num mono", t.avg_period_ms != null ? String(t.avg_period_ms) : "—"));
+        tb.appendChild(tr);
+      });
+      tbl.appendChild(tb);
+      tw.appendChild(tbl);
+    }
+
+    // 板卡维度摘要
+    var bw = $("protoBoardWrap");
+    bw.innerHTML = "";
+    var boards = data.boards || [];
+    if (boards.length) {
+      bw.appendChild(el("div", "muted", "板卡统计（" + boards.length + " 块）"));
+      boards.forEach(function (b) {
+        var box = el("div", "board-item" + (b.mixed_protocol ? " mixed" : ""));
+        var top = el("div", "board-item-top");
+        top.appendChild(el("b", "mono", "板卡 #" + b.board_addr + " · " + b.frames + " 帧"));
+        var tags = el("span");
+        (b.versions || []).forEach(function (v) {
+          var lbl = v === "new" ? "新协议" : v === "old" ? "老协议" : "通用";
+          var sp = el("span", "ver-badge-sm " + v, lbl);
+          sp.style.marginLeft = "4px";
+          tags.appendChild(sp);
+        });
+        top.appendChild(tags);
+        box.appendChild(top);
+        var info = "DI活跃: " + b.active_di_count + " 路 · DO活跃: " + b.active_do_count + " 路";
+        if (b.capabilities && b.capabilities.length) info += " · 属性: " + b.capabilities.join("/");
+        if (b.anomalies) info += " · 异常: " + b.anomalies;
+        box.appendChild(el("div", "muted", info));
+        bw.appendChild(box);
+      });
+    }
+  }
+
+  $("btnProtoAnalyze").onclick = guarded(async function () {
+    var src = $("protoSource").value;
+    var body = {
+      bus_mode: $("protoBusMode").value,
+      id_map: readIdMap(),
+      limit: 5000
+    };
+    if (src === "bus") {
+      if (!S.busId) return status("请先在左侧打开通道，或切换数据源为「指定录波文件」", "err");
+      body.bus_id = S.busId;
+    } else if (src === "screen") {
+      var arr = S.histMode ? S.hist.frames : S.rawLog;
+      if (!arr.length) return status("当前窗口没有可分析的帧", "err");
+      body.frames = arr;
+    } else {
+      var fp = $("protoFilePath").value.trim() || $("rpPath").value.trim();
+      if (!fp) return status("请先选择要分析的录波文件", "err");
+      $("protoFilePath").value = fp;
+      body.recording_path = fp;
+    }
+    status("正在执行私有协议统计与解析…");
+    var r = await api("/protocol/analyze", { method: "POST", body: body });
+    renderProtoResult(r.data);
+    status("私有协议分析完成：共 " + r.data.summary.total_frames + " 帧", "ok");
+  });
+
+  async function runAiAnalyze(offlineOnly) {
+    if (!S.lastProtoAnalysis) {
+      status("请先点击「开始协议统计与分析」生成统计数据", "err");
+      return;
+    }
+    var aiCfg = saveAiPrefs();
+    var body = {
+      analysis: S.lastProtoAnalysis,
+      prompt: $("aiPrompt").value.trim() || "请对本次 CAN 私有协议分析结果进行诊断。",
+      offline_only: !!offlineOnly
+    };
+    if (!offlineOnly) {
+      if (aiCfg.url) body.api_url = aiCfg.url;
+      if (aiCfg.model) body.model = aiCfg.model;
+      if (aiCfg.key) body.api_key = aiCfg.key;
+    }
+    $("aiOutput").textContent = offlineOnly ? "正在生成离线规则诊断…" : "正在调用 AI 进行深度分析…";
+    var r = await api("/protocol/ai-analyze", { method: "POST", body: body });
+    $("aiOutput").textContent = r.data.content || "（无返回内容）";
+    $("aiModeBadge").textContent = r.data.mode === "remote" ? ("AI · " + r.data.model) : "离线规则";
+    status("AI 分析完成（" + (r.data.mode === "remote" ? r.data.model : "离线规则") + "）", "ok");
+  }
+
+  $("btnAiRun").onclick = guarded(function () { return runAiAnalyze(false); });
+  $("btnAiOffline").onclick = guarded(function () { return runAiAnalyze(true); });
+  $("btnAiCopy").onclick = guarded(async function () {
+    if (!S.lastProtoAnalysis) return status("还没有协议分析结果可复制", "err");
+    var txt = JSON.stringify(S.lastProtoAnalysis, null, 2);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(txt);
+      status("已复制协议分析 JSON 到剪贴板，可直接粘贴到任意 AI", "ok");
+    } else {
+      status("当前浏览器不支持剪贴板 API", "err");
+    }
+  });
+
+  async function checkAiConfig() {
+    try {
+      var r = await api("/protocol/ai-config");
+      if (r.data && r.data.server_configured) {
+        $("aiModeBadge").textContent = "服务端已接入";
+        if (!$("aiUrl").value && r.data.default_url) $("aiUrl").placeholder = "服务端默认: " + r.data.default_url;
+        if (!$("aiModel").value && r.data.default_model) $("aiModel").placeholder = "服务端默认: " + r.data.default_model;
+      }
+    } catch (e) { /* ignore */ }
+  }
+
   // ---------------------------------------------------------------- 标签页
   var tabs = document.querySelectorAll(".tabs button");
   Array.prototype.forEach.call(tabs, function (btn) {
@@ -2482,12 +2932,16 @@
   }
 
   initBase();
+  loadProtoPrefs();
   renderChips();
   syncClsBoxes();
   renderClsInfo();
   renderRecInfo({ active: false, frames: 0, bytes: 0 });
   checkHealth(true).then(function (ok) {
-    if (ok) loadRecFiles();
+    if (ok) {
+      loadRecFiles();
+      checkAiConfig();
+    }
   });
 })();
 </script>

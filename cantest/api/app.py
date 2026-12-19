@@ -22,7 +22,7 @@ from .. import __version__
 from ..errors import CanTestError
 from ..hub import FrameHub
 from ..manager import BusManager
-from . import routes_async, routes_bus, routes_frame, routes_system, ws
+from . import routes_async, routes_bus, routes_frame, routes_protocol, routes_system, ws
 
 logger = logging.getLogger("cantest")
 
@@ -83,7 +83,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    for module in (routes_system, routes_bus, routes_frame, routes_async):
+    for module in (routes_system, routes_bus, routes_frame, routes_async, routes_protocol):
         app.include_router(module.router, prefix=API_PREFIX)
     app.include_router(ws.router, prefix=API_PREFIX)
 
