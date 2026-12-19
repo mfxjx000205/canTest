@@ -7,265 +7,709 @@
 <title>CANtest 控制台</title>
 <style>
   :root {
-    --bg: #0d1015;
-    --panel: #151922;
-    --panel2: #1b202b;
-    --line: #252c39;
-    --line2: #323a49;
-    --text: #d8dfea;
-    --dim: #7c8698;
-    --dim2: #5c6678;
-    --accent: #4ea1ff;
-    --rx: #4ea1ff;
-    --tx: #f0a33c;
-    --ok: #43d19e;
-    --warn: #f0b73c;
-    --err: #ff5f5f;
-    --mono: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+    --bg: #0a0d12;
+    --bg-elev: #0f131b;
+    --panel: #131822;
+    --panel2: #19202d;
+    --panel3: #202938;
+    --line: #1f2736;
+    --line2: #2b3548;
+    --line3: #3b4861;
+    --text: #e2e8f0;
+    --text2: #b6c2d4;
+    --dim: #818fa6;
+    --dim2: #5b677d;
+    --accent: #38bdf8;
+    --accent-bg: rgba(56, 189, 248, 0.14);
+    --accent-bd: rgba(56, 189, 248, 0.35);
+    --rx: #38bdf8;
+    --tx: #f59e0b;
+    --ok: #10b981;
+    --ok-bg: rgba(16, 185, 129, 0.14);
+    --warn: #f59e0b;
+    --warn-bg: rgba(245, 158, 11, 0.14);
+    --err: #f43f5e;
+    --err-bg: rgba(244, 63, 94, 0.14);
+    --radius: 8px;
+    --radius-sm: 6px;
+    --mono: "Cascadia Mono", "JetBrains Mono", "Fira Code", Consolas, ui-monospace, monospace;
+    --sans: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   }
+
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body {
     background: var(--bg);
     color: var(--text);
-    font: 13px/1.45 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    font: 13px/1.45 var(--sans);
     overflow: hidden;
     -webkit-font-smoothing: antialiased;
   }
+
+  /* Custom scrollbars */
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #263042; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #37455e; }
+
   button, input, select { font: inherit; color: inherit; }
+
   input, select {
-    background: #10141b;
+    background: #0c1017;
     border: 1px solid var(--line2);
-    border-radius: 4px;
-    padding: 5px 8px;
+    border-radius: var(--radius-sm);
+    padding: 6px 9px;
     outline: none;
     min-width: 0;
+    transition: border-color .15s, box-shadow .15s, background .15s;
   }
-  input:focus, select:focus { border-color: var(--accent); }
-  input[type=checkbox] { width: 14px; height: 14px; accent-color: var(--accent); vertical-align: -2px; }
-  label.chk { display: inline-flex; align-items: center; gap: 5px; color: var(--dim); cursor: pointer; user-select: none; }
-  label.chk:hover { color: var(--text); }
+  input:hover, select:hover { border-color: var(--line3); }
+  input:focus, select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.16);
+    background: #0e131c;
+  }
+  input::placeholder { color: var(--dim2); }
+
+  input[type=checkbox] {
+    width: 15px; height: 15px;
+    accent-color: var(--accent);
+    margin: 0;
+    cursor: pointer;
+  }
+
   button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     background: var(--panel2);
     border: 1px solid var(--line2);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     padding: 6px 12px;
     cursor: pointer;
-    transition: .12s;
+    transition: background .14s, border-color .14s, transform .08s, color .14s;
     white-space: nowrap;
+    font-weight: 500;
+    color: var(--text2);
   }
-  button:hover:not(:disabled) { background: #232a37; border-color: #3f4959; }
+  button svg { width: 14px; height: 14px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  button:hover:not(:disabled) { background: var(--panel3); border-color: var(--line3); color: var(--text); }
   button:active:not(:disabled) { transform: translateY(1px); }
   button:disabled { opacity: .38; cursor: not-allowed; }
-  button.primary { background: #1d4e86; border-color: #2a6cb4; color: #e8f2ff; }
-  button.primary:hover:not(:disabled) { background: #235b9c; }
-  button.danger { color: #ffb2b2; border-color: #5a2f34; background: #2a181b; }
-  button.danger:hover:not(:disabled) { background: #361d21; }
-  button.sm { padding: 3px 8px; font-size: 12px; }
 
-  /* ---------- 布局 ---------- */
+  button.primary {
+    background: linear-gradient(180deg, #0284c7, #0369a1);
+    border-color: #0ea5e9;
+    color: #f0f9ff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255,255,255,.12);
+  }
+  button.primary:hover:not(:disabled) {
+    background: linear-gradient(180deg, #0ea5e9, #0284c7);
+    border-color: #38bdf8;
+    color: #fff;
+  }
+  button.danger {
+    background: rgba(244, 63, 94, 0.12);
+    border-color: rgba(244, 63, 94, 0.35);
+    color: #fda4af;
+  }
+  button.danger:hover:not(:disabled) {
+    background: rgba(244, 63, 94, 0.22);
+    border-color: rgba(244, 63, 94, 0.55);
+    color: #ffe4e6;
+  }
+  button.warn-btn {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.4);
+    color: #fcd34d;
+  }
+  button.warn-btn:hover:not(:disabled) {
+    background: rgba(245, 158, 11, 0.24);
+    border-color: rgba(245, 158, 11, 0.6);
+    color: #fef3c7;
+  }
+  button.ghost {
+    background: transparent;
+    border-color: transparent;
+    color: var(--dim);
+  }
+  button.ghost:hover:not(:disabled) {
+    background: var(--panel2);
+    border-color: var(--line);
+    color: var(--text);
+  }
+  button.sm { padding: 4px 9px; font-size: 12px; gap: 5px; }
+  button.xs { padding: 2px 7px; font-size: 11.5px; gap: 4px; }
+  button.icon-only { padding: 5px 7px; }
+
+  /* ---------- App Shell ---------- */
   .app { display: flex; flex-direction: column; height: 100%; }
 
+  /* ---------- Top Header ---------- */
   header {
-    display: flex; align-items: center; gap: 14px;
-    padding: 0 14px; height: 48px; flex: none;
-    background: var(--panel); border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 12px;
+    padding: 0 14px; height: 50px; flex: none;
+    background: var(--bg-elev);
+    border-bottom: 1px solid var(--line);
+    z-index: 10;
   }
-  .brand { display: flex; align-items: baseline; gap: 8px; font-weight: 600; letter-spacing: .3px; }
-  .brand .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim2); align-self: center; }
-  .brand .dot.on { background: var(--ok); box-shadow: 0 0 8px rgba(67,209,158,.7); }
-  .brand small { color: var(--dim2); font-weight: 400; font-size: 11px; }
-  header .spacer { flex: 1; }
-  header .addr { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: 12px; }
-  header .addr input { width: 210px; font-family: var(--mono); font-size: 12px; }
+  .brand {
+    display: flex; align-items: center; gap: 9px;
+    font-weight: 700; font-size: 14.5px; letter-spacing: .3px;
+    color: var(--text);
+  }
+  .brand-logo {
+    width: 26px; height: 26px; border-radius: 7px;
+    background: linear-gradient(135deg, rgba(56,189,248,.22), rgba(16,185,129,.18));
+    border: 1px solid rgba(56,189,248,.35);
+    display: flex; align-items: center; justify-content: center;
+    color: var(--accent);
+  }
+  .brand-logo svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; }
+  .brand .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--dim2);
+    transition: background .2s, box-shadow .2s;
+  }
+  .brand .dot.on {
+    background: var(--ok);
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2), 0 0 10px rgba(16, 185, 129, 0.75);
+  }
+  .ver-badge {
+    font-family: var(--mono); font-size: 11px; font-weight: 500;
+    color: var(--dim); background: var(--panel2); border: 1px solid var(--line2);
+    padding: 1px 7px; border-radius: 999px;
+  }
 
-  .body { flex: 1; display: flex; min-height: 0; }
+  .hdr-divider { width: 1px; height: 20px; background: var(--line2); }
 
-  aside {
-    width: 296px; flex: none; display: flex; flex-direction: column;
-    background: var(--panel); border-right: 1px solid var(--line);
+  header .addr {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius-sm); padding: 3px 4px 3px 9px;
+  }
+  header .addr > span { font-size: 11.5px; color: var(--dim); white-space: nowrap; }
+  header .addr input {
+    width: 195px; font-family: var(--mono); font-size: 12px;
+    border: none; background: transparent; padding: 3px 4px; box-shadow: none;
+  }
+  header .addr input:focus { background: transparent; box-shadow: none; }
+
+  .hdr-spacer { flex: 1; }
+  .hdr-actions { display: flex; align-items: center; gap: 6px; }
+
+  .rec-indicator {
+    display: none; align-items: center; gap: 6px;
+    padding: 3px 10px; border-radius: 999px;
+    background: rgba(244, 63, 94, 0.16); border: 1px solid rgba(244, 63, 94, 0.4);
+    color: #fda4af; font-size: 11.5px; font-weight: 600;
+    cursor: pointer;
+  }
+  .rec-indicator.active { display: inline-flex; }
+  .rec-indicator .pulse {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--err);
+    animation: pulse-red 1.2s infinite;
+  }
+  @keyframes pulse-red {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: .4; transform: scale(.8); }
+  }
+
+  /* ---------- 3-Column Workbench ---------- */
+  .workbench { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+
+  /* ---------- Left Sidebar: Channels & Sessions ---------- */
+  aside.left-rail {
+    width: 288px; flex: none;
+    display: flex; flex-direction: column;
+    background: var(--bg-elev);
+    border-right: 1px solid var(--line);
     overflow-y: auto;
+    transition: width .18s ease, opacity .18s ease;
   }
-  .sec { padding: 12px 14px; border-bottom: 1px solid var(--line); }
-  .sec h3 {
-    margin: 0 0 10px; font-size: 11px; font-weight: 600; letter-spacing: 1.4px;
-    text-transform: uppercase; color: var(--dim2);
+  aside.left-rail.collapsed { width: 0; border-right: none; overflow: hidden; opacity: 0; }
+
+  .rail-card {
+    padding: 13px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .rail-title {
+    display: flex; align-items: center; justify-content: space-between;
+    margin: 0 0 10px;
+    font-size: 11px; font-weight: 700; letter-spacing: 1px;
+    text-transform: uppercase; color: var(--dim);
+  }
+  .rail-title .count-pill {
+    font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 1px 6px; border-radius: 999px;
+    background: var(--panel2); color: var(--dim); border: 1px solid var(--line2);
+  }
+
+  /* Sessions list */
+  .sessions { display: flex; flex-direction: column; gap: 6px; }
+  .sess {
+    display: flex; flex-direction: column; gap: 3px;
+    padding: 8px 10px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: border-color .14s, background .14s;
+    position: relative;
+  }
+  .sess:hover { border-color: var(--line3); background: var(--panel2); }
+  .sess.active {
+    border-color: var(--accent-bd);
+    background: linear-gradient(90deg, rgba(56,189,248,.12), rgba(56,189,248,.03));
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .sess-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .sess .name { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+  .sess .meta { font-size: 11px; color: var(--dim); display: flex; align-items: center; gap: 6px; }
+  .sess-tag {
+    font-size: 10px; padding: 1px 6px; border-radius: 4px; font-weight: 600;
+  }
+  .sess-tag.ro { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; }
+  .sess-tag.rw { background: rgba(245, 158, 11, 0.16); color: #fcd34d; }
+
+  /* Form controls */
+  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 9px; }
+  .field:last-child { margin-bottom: 0; }
+  .field > span {
+    font-size: 11px; color: var(--dim); font-weight: 500;
     display: flex; align-items: center; justify-content: space-between;
   }
-  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
-  .field > span { font-size: 11px; color: var(--dim); }
-  .row { display: flex; gap: 6px; align-items: center; }
-  .row > * { flex: 1; }
+  .field input, .field select { width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { flex: 1; min-width: 0; }
   .row.tight > * { flex: none; }
   .row.tight > .grow { flex: 1; }
 
-  main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-
-  .stats { display: flex; flex: none; border-bottom: 1px solid var(--line); background: var(--panel); }
-  .stat { padding: 7px 16px; border-right: 1px solid var(--line); min-width: 90px; }
-  .stat b { display: block; font-family: var(--mono); font-size: 15px; font-weight: 600; line-height: 1.3; }
-  .stat span { font-size: 10px; color: var(--dim2); letter-spacing: .8px; text-transform: uppercase; }
-  .stat.state b { font-size: 12px; letter-spacing: .5px; }
-
-  .toolbar {
-    display: flex; align-items: center; gap: 8px; flex: none;
-    padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line);
+  .presets { display: flex; gap: 4px; margin-top: 4px; }
+  .preset-btn {
+    flex: 1; padding: 2px 4px; font-size: 10.5px; font-family: var(--mono);
+    background: var(--panel); border: 1px solid var(--line); color: var(--dim);
+    border-radius: 4px;
   }
-  .toolbar .grow { flex: 1; }
-  .toolbar .hint { color: var(--dim2); font-size: 11px; }
+  .preset-btn:hover { background: var(--panel2); color: var(--accent); border-color: var(--accent-bd); }
 
-  .tablewrap { flex: 1; overflow: auto; min-height: 0; background: var(--bg); }
-  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
-  thead th {
-    position: sticky; top: 0; z-index: 2;
-    background: #12161d; color: var(--dim2);
-    font: 600 10.5px/1 "Segoe UI", sans-serif; letter-spacing: 1px; text-transform: uppercase;
-    text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line2);
-    white-space: nowrap;
+  /* Pill / Switch checkboxes */
+  .toggle-row { display: flex; gap: 8px; margin: 10px 0; }
+  .toggle-pill {
+    flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 5px 8px; border-radius: var(--radius-sm);
+    background: var(--panel); border: 1px solid var(--line2);
+    color: var(--dim); font-size: 12px; cursor: pointer; user-select: none;
+    transition: .14s;
   }
-  tbody td { padding: 2px 10px; border-bottom: 1px solid #14181f; white-space: nowrap; }
-  tbody tr:hover { background: #182030; }
-  tbody tr.tx td { background: rgba(240,163,60,.055); }
-  tbody tr.tx:hover { background: rgba(240,163,60,.11); }
-  tbody tr.err td { background: rgba(255,95,95,.12); }
-  td.t { color: var(--dim2); text-align: right; width: 74px; }
-  td.id { color: #a9d3ff; }
-  td.data { color: #bfe6c8; letter-spacing: .3px; }
-  td.num { color: var(--dim); text-align: right; }
-  .pill {
-    display: inline-block; padding: 0 5px; border-radius: 3px; font-size: 10px;
-    font-weight: 600; letter-spacing: .5px; line-height: 15px;
+  .toggle-pill:hover { border-color: var(--line3); color: var(--text); }
+  .toggle-pill:has(input:checked) {
+    background: var(--accent-bg); border-color: var(--accent-bd); color: #bae6fd;
   }
-  .pill.rx { background: rgba(78,161,255,.16); color: #8dc2ff; }
-  .pill.tx { background: rgba(240,163,60,.18); color: #f5c078; }
-  .pill.ext { background: #232a37; color: var(--dim); font-weight: 400; }
-  .empty { color: var(--dim2); padding: 40px; text-align: center; font-family: "Segoe UI", sans-serif; }
+  .toggle-pill input { width: 13px; height: 13px; }
 
-  /* ---------- 下部面板 ---------- */
-  .pane { flex: none; height: 268px; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--panel); }
-  .tabs { display: flex; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--line); flex: none; }
-  .tabs button {
-    background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0;
-    padding: 8px 14px; color: var(--dim); font-size: 12.5px;
+  label.chk {
+    display: inline-flex; align-items: center; gap: 6px;
+    color: var(--text2); cursor: pointer; user-select: none; font-size: 12.5px;
   }
-  .tabs button:hover { color: var(--text); background: #1a1f29; }
-  .tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
-  .tabbody { flex: 1; overflow: auto; padding: 12px 14px; }
-  .tabbody[hidden] { display: none; }
-
-  /* 过滤标签：ID/掩码 与 按位筛选 并排。
-     原来这两块是竖着排的，底部面板固定 268px 高，第二块落在折叠线以下，
-     用户不滚动就以为功能不存在。并排之后两块都在首屏。 */
-  .filtercols { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
-  .fcol { flex: 1 1 380px; min-width: 0; }
-  .fcol + .fcol { border-left: 1px solid var(--line); padding-left: 20px; }
-  .fcol-h {
-    font-size: 11px; letter-spacing: 1px; color: var(--dim2);
-    text-transform: uppercase; margin-bottom: 9px;
+  label.chk:hover { color: var(--text); }
+  label.chk.block {
+    display: flex; align-items: flex-start; gap: 8px;
+    padding: 7px 10px; border-radius: var(--radius-sm);
+    background: var(--panel); border: 1px solid var(--line);
+    margin-bottom: 6px; transition: .14s;
   }
-  .fcol .grid { gap: 8px 14px; }
-  .fcol .grid .field { min-width: 84px; }
-  .fcol .grid .field.narrow { min-width: 66px; }
-  .fcol .grid input { width: 100%; }
-  p.small { margin: 10px 0 0; font-size: 11.5px; line-height: 1.7; }
-  .grid { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; }
-  .grid .field { margin: 0; min-width: 90px; }
-  .grid .field.wide { min-width: 260px; flex: 1; }
-  .grid .field.narrow { min-width: 70px; }
-  .actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  label.chk.block:hover { border-color: var(--line2); background: var(--panel2); }
+  label.chk.block:has(input:checked) { border-color: var(--accent-bd); background: rgba(56,189,248,.07); }
+  label.chk.block input { margin-top: 2px; }
+  label.chk.block b { font-weight: 400; color: var(--dim); font-size: 11.5px; display: block; }
 
+  /* Key-Value list */
+  .kv {
+    display: grid; grid-template-columns: auto 1fr; gap: 5px 12px;
+    font-size: 12px;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius-sm); padding: 9px 11px;
+  }
+  .kv:empty { display: none; }
+  .kv dt { color: var(--dim); white-space: nowrap; }
+  .kv dd { margin: 0; font-family: var(--mono); color: var(--text); word-break: break-all; text-align: right; }
+  .kv.left dd { text-align: left; }
+
+  /* ---------- Center Main Stage ---------- */
+  main { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
+
+  /* Safety Banner */
   .banner {
     display: none; align-items: center; gap: 8px; flex: none;
-    padding: 6px 14px; font-size: 12px;
-    background: #2a2216; color: #f0c675; border-bottom: 1px solid #3d3220;
+    padding: 7px 14px; font-size: 12px; font-weight: 500;
+    background: rgba(245, 158, 11, 0.11);
+    color: #fcd34d;
+    border-bottom: 1px solid rgba(245, 158, 11, 0.28);
   }
   .banner.show { display: flex; }
-  .banner.danger { background: #2a1618; color: #ff9b9b; border-bottom-color: #4a2226; }
+  .banner.danger {
+    background: rgba(244, 63, 94, 0.14);
+    color: #fda4af;
+    border-bottom-color: rgba(244, 63, 94, 0.35);
+  }
 
-  .kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; font-size: 12px; }
-  .kv dt { color: var(--dim2); }
-  .kv dd { margin: 0; font-family: var(--mono); color: var(--text); word-break: break-all; }
+  /* Telemetry Strip */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 1px;
+    flex: none;
+    background: var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+  .stat {
+    background: var(--bg-elev);
+    padding: 7px 9px;
+    display: flex; flex-direction: column; justify-content: center;
+    min-width: 0;
+  }
+  .stat-label {
+    font-size: 9.5px; font-weight: 600; color: var(--dim2);
+    letter-spacing: .3px; text-transform: uppercase;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .stat b {
+    font-family: var(--mono); font-size: 15px; font-weight: 600;
+    line-height: 1.3; color: var(--text); margin-top: 1px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .stat.rx b { color: var(--rx); }
+  .stat.tx b { color: var(--tx); }
+  .stat.state b { font-size: 12.5px; letter-spacing: .3px; text-transform: uppercase; }
+  .load-bar {
+    height: 3px; background: var(--panel2); border-radius: 2px;
+    margin-top: 4px; overflow: hidden;
+  }
+  .load-bar > i {
+    display: block; height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--ok), var(--warn), var(--err));
+    transition: width .35s ease;
+  }
 
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  /* Stream Toolbar */
+  .toolbar {
+    display: flex; align-items: center; gap: 8px; flex: none;
+    padding: 8px 14px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+  .toolbar .grow { flex: 1; }
+  .stream-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 10px; border-radius: 999px;
+    background: var(--bg-elev); border: 1px solid var(--line2);
+    font-size: 11.5px; color: var(--dim);
+    max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .stream-pill .sdot {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--dim2); flex: none;
+  }
+  .stream-pill.live { border-color: rgba(16,185,129,.35); color: #6ee7b7; }
+  .stream-pill.live .sdot { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .stream-pill.hist { border-color: rgba(245,158,11,.4); color: #fcd34d; }
+  .stream-pill.hist .sdot { background: var(--warn); }
+
+  .active-filter-badge {
+    display: none; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 999px;
+    background: var(--accent-bg); border: 1px solid var(--accent-bd);
+    color: #7dd3fc; font-size: 11.5px; cursor: pointer;
+  }
+  .active-filter-badge.show { display: inline-flex; }
+
+  /* Frame Table */
+  .tablewrap { flex: 1; overflow: auto; min-height: 0; background: var(--bg); position: relative; }
+  table.frames { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+  table.frames tr.spacer td { padding: 0; border: 0; background: transparent; }
+  table.frames thead th {
+    position: sticky; top: 0; z-index: 2;
+    background: #10151f; color: var(--dim);
+    font: 600 10.5px/1 var(--sans); letter-spacing: .8px; text-transform: uppercase;
+    text-align: left; padding: 9px 10px;
+    border-bottom: 1px solid var(--line2);
+    white-space: nowrap;
+  }
+  table.frames tbody td {
+    padding: 4px 10px;
+    border-bottom: 1px solid rgba(31, 39, 54, 0.55);
+    white-space: nowrap;
+  }
+  table.frames tbody tr { cursor: pointer; transition: background .08s; }
+  table.frames tbody tr:nth-child(even) td { background: rgba(255, 255, 255, 0.012); }
+  table.frames tbody tr:hover td { background: rgba(56, 189, 248, 0.09); }
+  table.frames tbody tr.tx td { background: rgba(245, 158, 11, 0.06); }
+  table.frames tbody tr.tx:hover td { background: rgba(245, 158, 11, 0.13); }
+  table.frames tbody tr.err td { background: rgba(244, 63, 94, 0.12); }
+  table.frames tbody tr.err:hover td { background: rgba(244, 63, 94, 0.2); }
+  table.frames tbody tr.row-picked td { background: rgba(56, 189, 248, 0.22) !important; }
+
+  td.t { color: var(--dim); text-align: right; width: 88px; }
+  td.id { color: #7dd3fc; font-weight: 600; }
+  td.data { color: #a7f3d0; letter-spacing: .5px; }
+  td.num { color: var(--dim); text-align: right; }
+
+  .pill {
+    display: inline-block; padding: 1px 6px; border-radius: 4px;
+    font-size: 10px; font-weight: 700; letter-spacing: .5px; line-height: 15px;
+    margin-right: 3px;
+  }
+  .pill.rx { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.25); }
+  .pill.tx { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.28); }
+  .pill.ext { background: var(--panel2); color: var(--text2); border: 1px solid var(--line2); font-weight: 500; }
+
+  .empty {
+    color: var(--dim); padding: 64px 24px; text-align: center;
+    font-family: var(--sans); font-size: 13px;
+  }
+
+  /* ---------- Resizer Handle ---------- */
+  .resizer {
+    width: 4px; flex: none; cursor: col-resize;
+    background: var(--line);
+    transition: background .15s;
+    position: relative;
+  }
+  .resizer:hover, .resizer.dragging { background: var(--accent); }
+  .resizer.hidden { display: none; }
+
+  /* ---------- Right Inspector Dock ---------- */
+  aside.right-dock {
+    width: 410px; min-width: 320px; max-width: 640px; flex: none;
+    display: flex; flex-direction: column;
+    background: var(--bg-elev);
+    overflow: hidden;
+    transition: opacity .15s;
+  }
+  aside.right-dock.collapsed { display: none; }
+
+  .tabs {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 4px; padding: 8px 10px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    flex: none;
+  }
+  .tabs button {
+    background: transparent; border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    padding: 7px 6px; color: var(--dim); font-size: 12.5px; font-weight: 600;
+    position: relative;
+  }
+  .tabs button:hover { color: var(--text); background: var(--panel2); }
+  .tabs button.active {
+    color: #e0f2fe;
+    background: var(--accent-bg);
+    border-color: var(--accent-bd);
+  }
+  .tab-dot {
+    display: none; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent); position: absolute; top: 5px; right: 6px;
+  }
+  .tab-dot.on { display: inline-block; }
+  .tab-dot.rec { background: var(--err); animation: pulse-red 1.2s infinite; }
+
+  .tabbody { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .tabbody[hidden] { display: none; }
+
+  /* Inspector Cards */
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 12px 13px;
+  }
+  .card-h {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin: 0 0 10px;
+    font-size: 12px; font-weight: 700; color: var(--text);
+  }
+  .card-tag {
+    font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 999px;
+    background: var(--panel2); color: var(--dim); border: 1px solid var(--line2);
+  }
+  .card-tag.hw { background: rgba(245, 158, 11, 0.13); color: #fcd34d; border-color: rgba(245, 158, 11, 0.3); }
+  .card-tag.ui { background: var(--accent-bg); color: #7dd3fc; border-color: var(--accent-bd); }
+
+  .actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .actions .grow { flex: 1; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; min-height: 22px; align-items: center; }
   .chip {
     display: inline-flex; align-items: center; gap: 6px;
-    background: #1a2029; border: 1px solid var(--line2); border-radius: 12px;
-    padding: 2px 6px 2px 10px; font-family: var(--mono); font-size: 11.5px; color: #a9d3ff;
+    background: var(--panel2); border: 1px solid var(--accent-bd);
+    border-radius: 999px;
+    padding: 2px 6px 2px 10px;
+    font-family: var(--mono); font-size: 11.5px; color: #bae6fd;
   }
-  .chip button { background: none; border: none; color: var(--dim); padding: 0 3px; font-size: 13px; line-height: 1; }
-  .chip button:hover { color: var(--err); }
+  .chip button {
+    background: none; border: none; color: var(--dim); padding: 0 3px;
+    font-size: 14px; line-height: 1;
+  }
+  .chip button:hover { color: var(--err); background: none; }
 
-  .filelist { width: 100%; border-collapse: collapse; font-size: 12px; }
-  .filelist td { padding: 4px 8px; border-bottom: 1px solid #1c222c; font-family: var(--mono); }
-  .filelist tr.sel td { background: #1b2a3e; }
-  .filelist tr:hover td { background: #1a2029; cursor: pointer; }
+  .help-note {
+    margin: 9px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--dim);
+    padding: 7px 9px; border-radius: var(--radius-sm);
+    background: rgba(10, 13, 18, 0.55); border: 1px solid var(--line);
+  }
 
+  /* File list table */
+  .filelist-wrap {
+    max-height: 240px; overflow-y: auto;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    background: var(--bg-elev); margin-top: 8px;
+  }
+  .filelist { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  .filelist td { padding: 6px 8px; border-bottom: 1px solid var(--line); font-family: var(--mono); vertical-align: middle; }
+  .filelist tr:last-child td { border-bottom: none; }
+  .filelist tr.sel td { background: rgba(56, 189, 248, 0.14); }
+  .filelist tr:hover td { background: var(--panel2); }
+  .filelist td.fname {
+    max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: var(--text);
+  }
+  .filelist td.fmeta { color: var(--dim); font-size: 11px; white-space: nowrap; }
+  .filelist td.fact { white-space: nowrap; text-align: right; }
+
+  /* Log viewer */
+  .log-box {
+    flex: 1; margin: 0; padding: 10px;
+    background: #080b10; border: 1px solid var(--line); border-radius: var(--radius-sm);
+    font-family: var(--mono); font-size: 11.5px; line-height: 1.65;
+    color: #94a3b8; white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere;
+    overflow-y: auto; min-height: 200px;
+  }
+  .log-line-err { color: #fda4af; }
+
+  /* ---------- Footer ---------- */
   footer {
     flex: none; display: flex; align-items: center; gap: 12px;
-    height: 26px; padding: 0 14px; font-size: 11.5px;
-    background: #0a0d12; border-top: 1px solid var(--line); color: var(--dim2);
+    height: 28px; padding: 0 14px; font-size: 11.5px;
+    background: #080b10; border-top: 1px solid var(--line); color: var(--dim);
     font-family: var(--mono);
   }
   footer .msg { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  footer .msg.err { color: #ff9b9b; }
-  footer .msg.ok { color: var(--ok); }
+  footer .msg.err { color: #fda4af; }
+  footer .msg.ok { color: #6ee7b7; }
+  .ft-sep { color: var(--line2); }
 
-  .sessions { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
-  .sess {
-    display: flex; align-items: center; gap: 8px; padding: 5px 8px;
-    border: 1px solid var(--line); border-radius: 4px; cursor: pointer; font-size: 12px;
-  }
-  .sess:hover { border-color: var(--line2); background: #1a2029; }
-  .sess.active { border-color: #2a6cb4; background: #16283c; }
-  .sess .name { font-family: var(--mono); font-size: 11.5px; }
-  .sess .meta { margin-left: auto; color: var(--dim2); font-size: 10.5px; }
-  .muted { color: var(--dim2); }
+  .muted { color: var(--dim); font-size: 11.5px; }
   .mono { font-family: var(--mono); }
-  hr.sep { border: none; border-top: 1px solid var(--line); margin: 10px 0; }
+
+  /* Responsive */
+  @media (max-width: 1320px) {
+    .stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    aside.left-rail { width: 244px; }
+    aside.right-dock { width: 340px; min-width: 300px; }
+  }
 </style>
 </head>
 <body>
 <div class="app">
+  <!-- Top Bar -->
   <header>
-    <div class="brand"><span class="dot" id="linkDot"></span>CANtest <small id="verLabel">console</small></div>
+    <button class="ghost icon-only" id="btnToggleLeft" title="折叠/展开左侧通道面板">
+      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+    </button>
+    <div class="brand">
+      <span class="brand-logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M4 12h4l3-7 4 14 3-7h2"/></svg>
+      </span>
+      <span class="dot" id="linkDot"></span>
+      <span>CANtest</span>
+      <span class="ver-badge" id="verLabel">console</span>
+    </div>
+
+    <div class="hdr-divider"></div>
+
     <div class="addr">
       <span>服务</span>
       <input id="baseUrl" spellcheck="false" placeholder="http://127.0.0.1:8700">
-      <button class="sm" id="btnHealth">连接</button>
+      <button class="xs" id="btnHealth">连接</button>
     </div>
-    <div class="spacer"></div>
-    <button class="sm" id="btnDocs">接口文档</button>
+
+    <div class="hdr-spacer"></div>
+
+    <div class="rec-indicator" id="hdrRecBadge" title="点击切换到录波面板">
+      <span class="pulse"></span>
+      <span id="hdrRecText">录制中</span>
+    </div>
+
+    <div class="hdr-actions">
+      <button class="sm" id="btnDocs">
+        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        接口文档
+      </button>
+      <button class="ghost icon-only" id="btnToggleRight" title="折叠/展开右侧操作面板">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/></svg>
+      </button>
+    </div>
   </header>
 
-  <div class="body">
-    <aside>
-      <div class="sec">
-        <h3>打开通道</h3>
-        <div class="field"><span>后端</span>
-          <select id="iface"><option value="auto">auto（默认后端）</option></select>
-        </div>
-        <div class="field"><span>通道</span>
-          <input id="channel" list="chList" placeholder="PCAN_USBBUS1 / vcan0 / cantest0">
-          <datalist id="chList"></datalist>
-        </div>
-        <div class="row">
-          <div class="field"><span>波特率</span><input id="bitrate" value="1000000" class="mono"></div>
-          <div class="field"><span>时钟 MHz</span><input id="clock" value="80" class="mono"></div>
-        </div>
-        <div class="field"><span>采样点</span><input id="samplePoint" value="0.8" class="mono"></div>
-        <div class="row tight" style="margin:10px 0 10px">
-          <label class="chk grow"><input type="checkbox" id="listenOnly" checked>只监听（不发 ACK）</label>
-          <label class="chk"><input type="checkbox" id="fdMode">FD</label>
-        </div>
-        <div class="actions">
-          <button class="primary" id="btnOpen" style="flex:1">打开通道</button>
-          <button class="danger" id="btnClose">关闭</button>
+  <!-- 3-Column Workbench -->
+  <div class="workbench">
+    <!-- Left Rail: Sessions & Channel Config -->
+    <aside class="left-rail" id="leftRail">
+      <div class="rail-card">
+        <div class="rail-title">
+          <span>活动会话</span>
+          <span class="count-pill" id="sessCount">0</span>
         </div>
         <div class="sessions" id="sessions"></div>
       </div>
 
-      <div class="sec">
-        <h3>会话状态</h3>
+      <div class="rail-card">
+        <div class="rail-title"><span>打开通道</span></div>
+        <div class="field">
+          <span>后端驱动</span>
+          <select id="iface"><option value="auto">auto（默认后端）</option></select>
+        </div>
+        <div class="field">
+          <span>通道名称</span>
+          <input id="channel" list="chList" placeholder="PCAN_USBBUS1 / vcan0 / cantest0">
+          <datalist id="chList"></datalist>
+        </div>
+        <div class="field">
+          <span>波特率 (bps)</span>
+          <input id="bitrate" value="1000000" class="mono">
+          <div class="presets">
+            <button type="button" class="preset-btn" data-br="125000">125k</button>
+            <button type="button" class="preset-btn" data-br="250000">250k</button>
+            <button type="button" class="preset-btn" data-br="500000">500k</button>
+            <button type="button" class="preset-btn" data-br="1000000">1M</button>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field"><span>时钟 MHz</span><input id="clock" value="80" class="mono"></div>
+          <div class="field"><span>采样点</span><input id="samplePoint" value="0.8" class="mono"></div>
+        </div>
+        <div class="toggle-row">
+          <label class="toggle-pill" title="不发 ACK、不发帧，对在役总线安全">
+            <input type="checkbox" id="listenOnly" checked>只监听
+          </label>
+          <label class="toggle-pill" title="启用 CAN FD 模式">
+            <input type="checkbox" id="fdMode">CAN FD
+          </label>
+        </div>
+        <div class="actions">
+          <button class="primary" id="btnOpen" style="flex:1">
+            <svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            打开通道
+          </button>
+          <button class="danger" id="btnClose">关闭</button>
+        </div>
+      </div>
+
+      <div class="rail-card">
+        <div class="rail-title"><span>当前会话状态</span></div>
         <dl class="kv">
           <dt>ID</dt><dd id="kvId">—</dd>
           <dt>通道</dt><dd id="kvCh">—</dd>
@@ -274,204 +718,322 @@
           <dt>过滤器</dt><dd id="kvHw">—</dd>
         </dl>
         <div class="actions" style="margin-top:10px">
-          <button class="sm" id="btnFlush">清缓冲</button>
-          <button class="sm" id="btnReset">复位</button>
-          <button class="sm" id="btnRefresh">刷新</button>
+          <button class="sm" id="btnFlush" style="flex:1">清缓冲</button>
+          <button class="sm" id="btnReset" style="flex:1">复位</button>
+          <button class="sm" id="btnRefresh" style="flex:1">刷新</button>
         </div>
       </div>
     </aside>
 
+    <!-- Center Stage: Telemetry + Live/History Frame Table -->
     <main>
       <div class="banner" id="banner"></div>
 
-      <div class="stats">
-        <div class="stat"><b id="sRxFps">0</b><span>rx fps</span></div>
-        <div class="stat"><b id="sTxFps">0</b><span>tx fps</span></div>
-        <div class="stat"><b id="sLoad">0%</b><span>bus load</span></div>
-        <div class="stat"><b id="sRxTotal">0</b><span>rx total</span></div>
-        <div class="stat"><b id="sTxTotal">0</b><span>tx total</span></div>
-        <div class="stat"><b id="sErr">0</b><span>errors</span></div>
-        <div class="stat state"><b id="sState">—</b><span>state</span></div>
-        <div class="stat"><b id="sIds">0</b><span>unique ids</span></div>
+      <div class="stats-grid">
+        <div class="stat rx"><span class="stat-label">RX FPS</span><b id="sRxFps">0</b></div>
+        <div class="stat tx"><span class="stat-label">TX FPS</span><b id="sTxFps">0</b></div>
+        <div class="stat">
+          <span class="stat-label">Bus Load</span>
+          <b id="sLoad">0%</b>
+          <div class="load-bar"><i id="sLoadBar"></i></div>
+        </div>
+        <div class="stat"><span class="stat-label">RX Total</span><b id="sRxTotal">0</b></div>
+        <div class="stat"><span class="stat-label">TX Total</span><b id="sTxTotal">0</b></div>
+        <div class="stat"><span class="stat-label">Errors</span><b id="sErr">0</b></div>
+        <div class="stat state"><span class="stat-label">State</span><b id="sState">—</b></div>
+        <div class="stat"><span class="stat-label">Unique IDs</span><b id="sIds">0</b></div>
       </div>
 
       <div class="toolbar">
-        <button class="sm" id="btnPause">暂停</button>
-        <button class="sm" id="btnClear">清屏</button>
-        <button class="sm" id="btnExport">导出 CSV</button>
-        <span class="hint" id="streamHint">未连接</span>
+        <button class="sm" id="btnPause" title="停止实时刷新并进入历史浏览：向上滚动可一直翻到最早一帧">停止</button>
+        <button class="sm" id="btnClear">
+          <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+          清屏
+        </button>
+        <button class="sm" id="btnExport">
+          <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          导出 CSV
+        </button>
+
+        <div class="stream-pill" id="streamPill">
+          <span class="sdot"></span>
+          <span id="streamHint">未连接</span>
+        </div>
+
+        <button class="active-filter-badge" id="activeFilterBadge" type="button" title="当前存在激活的筛选条件，点击查看">
+          <svg viewBox="0 0 24 24" style="width:12px;height:12px"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+          <span id="activeFilterText">筛选已启用</span>
+        </button>
+
         <span class="grow"></span>
-        <button class="sm" id="btnPoll">轮询读一包</button>
+
+        <button class="sm" id="btnPoll" title="消费式读取一批缓冲帧">
+          <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          轮询读一包
+        </button>
       </div>
 
-      <div class="tablewrap">
-        <table>
+      <div class="tablewrap" id="tableWrap">
+        <table class="frames">
           <thead>
             <tr>
-              <th class="t">time</th><th>dir</th><th>id</th><th>type</th>
-              <th>dlc</th><th>data</th><th style="text-align:right">period</th><th style="text-align:right">count</th>
+              <th style="text-align:right;width:88px">Time</th>
+              <th style="width:54px">Dir</th>
+              <th style="width:105px">ID</th>
+              <th style="width:92px">Type</th>
+              <th style="text-align:right;width:46px">DLC</th>
+              <th>Data (Hex · 点击行填入发送区)</th>
+              <th style="text-align:right;width:78px">Period</th>
+              <th style="text-align:right;width:66px">Count</th>
             </tr>
           </thead>
           <tbody id="rows"></tbody>
         </table>
         <div class="empty" id="emptyHint">尚未收到报文。先在左侧打开通道，或点「轮询读一包」。</div>
       </div>
+    </main>
 
-      <div class="pane">
-        <div class="tabs">
-          <button data-tab="send" class="active">发送</button>
-          <button data-tab="filter">过滤</button>
-          <button data-tab="record">录波 / 回放</button>
-          <button data-tab="log">日志</button>
+    <!-- Resizer -->
+    <div class="resizer" id="dockResizer" title="拖动调整右侧面板宽度"></div>
+
+    <!-- Right Inspector Dock: Send / Filter / Record & Replay / Log -->
+    <aside class="right-dock" id="rightDock">
+      <div class="tabs">
+        <button data-tab="send" class="active">发送</button>
+        <button data-tab="filter">过滤<span class="tab-dot" id="dotFilter"></span></button>
+        <button data-tab="record">录波 / 回放<span class="tab-dot rec" id="dotRec"></span></button>
+        <button data-tab="log">日志</button>
+      </div>
+
+      <!-- 发送 -->
+      <div class="tabbody" id="tab-send">
+        <div class="card">
+          <div class="card-h">
+            <span>帧构造器</span>
+            <span class="card-tag mono" id="txByteHint">4 bytes</span>
+          </div>
+          <div class="row">
+            <div class="field" style="flex:1.1">
+              <span>仲裁 ID</span>
+              <input id="txId" class="mono" value="0x181" placeholder="0x181">
+            </div>
+            <div class="field" style="flex:.75">
+              <span>重复次数</span>
+              <input id="txRepeat" class="mono" value="1">
+            </div>
+            <div class="field" style="flex:.85">
+              <span>间隔/周期 ms</span>
+              <input id="txGap" class="mono" value="0">
+            </div>
+          </div>
+          <div class="field">
+            <span>数据域 (Hex，支持空格分隔)</span>
+            <input id="txData" class="mono" value="01 02 03 04" placeholder="01 02 03 04">
+          </div>
+          <div class="toggle-row" style="margin:8px 0 10px">
+            <label class="toggle-pill"><input type="checkbox" id="txExt">EXT</label>
+            <label class="toggle-pill"><input type="checkbox" id="txFd">FD</label>
+            <label class="toggle-pill"><input type="checkbox" id="txBrs">BRS</label>
+            <label class="toggle-pill"><input type="checkbox" id="txRtr">RTR</label>
+          </div>
+          <div class="actions">
+            <button class="primary" id="btnSend" style="flex:1">
+              <svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+              发送帧
+            </button>
+            <button id="btnCyclic" title="按「间隔/周期 ms」持续发送">周期发送</button>
+            <button class="danger" id="btnCyclicStop">停止周期</button>
+          </div>
         </div>
 
-        <!-- 发送 -->
-        <div class="tabbody" id="tab-send">
-          <div class="grid">
-            <div class="field narrow"><span>ID</span><input id="txId" class="mono" value="0x181" placeholder="0x181"></div>
-            <div class="field wide"><span>数据（hex，可空格分隔）</span><input id="txData" class="mono" value="01 02 03 04"></div>
-            <div class="field narrow"><span>重复</span><input id="txRepeat" class="mono" value="1"></div>
-            <div class="field narrow"><span>间隔 ms</span><input id="txGap" class="mono" value="0"></div>
+        <div class="card">
+          <div class="card-h">
+            <span>请求-响应事务 (Transact)</span>
+            <span class="card-tag">测往返时延</span>
+          </div>
+          <div class="row" style="margin-bottom:10px">
             <div class="field">
-              <span>帧类型</span>
-              <div class="row tight" style="gap:12px;padding-top:4px">
-                <label class="chk"><input type="checkbox" id="txExt">扩展</label>
-                <label class="chk"><input type="checkbox" id="txFd">FD</label>
-                <label class="chk"><input type="checkbox" id="txBrs">BRS</label>
-                <label class="chk"><input type="checkbox" id="txRtr">远程</label>
-              </div>
+              <span>期望响应 ID</span>
+              <input id="txExpectId" class="mono" value="0x181" placeholder="留空收任意帧">
+            </div>
+            <div class="field">
+              <span>超时 (ms)</span>
+              <input id="txTimeout" class="mono" value="1000">
             </div>
           </div>
-          <div class="actions" style="margin-top:12px">
-            <button class="primary" id="btnSend">发送</button>
-            <button id="btnTransact">发送并等响应</button>
-            <span class="muted">|</span>
-            <span class="muted">期望 ID</span>
-            <input id="txExpectId" class="mono" value="0x181" style="width:100px">
-            <span class="muted">超时 ms</span>
-            <input id="txTimeout" class="mono" value="1000" style="width:70px">
-            <span class="grow"></span>
-            <button class="sm" id="btnCyclic">周期发送</button>
-            <button class="sm" id="btnCyclicStop">停止周期</button>
-          </div>
-          <div class="kv" id="txResult" style="margin-top:12px"></div>
+          <button id="btnTransact" style="width:100%">
+            <svg viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+            发送并等待响应
+          </button>
         </div>
 
-        <!-- 过滤 -->
-        <div class="tabbody" id="tab-filter" hidden>
-          <div class="filtercols">
-            <div class="fcol">
-              <div class="fcol-h">ID / 掩码过滤 · 作用在收帧入口</div>
-              <div class="grid">
-                <div class="field narrow"><span>can_id</span><input id="fltId" class="mono" value="0x181"></div>
-                <div class="field narrow"><span>掩码</span><input id="fltMask" class="mono" value="0x7FF"></div>
-                <div class="field narrow"><span>帧类型</span>
-                  <select id="fltExt"><option value="">不限</option><option value="false">标准</option><option value="true">扩展</option></select>
-                </div>
-                <div class="actions"><button id="btnAddFilter">添加</button></div>
-              </div>
-              <div class="chips" id="filterChips"></div>
-              <div class="actions" style="margin-top:10px">
-                <button class="primary" id="btnApplyFilter">应用到会话</button>
-                <button class="danger" id="btnClearFilter">清除全部</button>
-              </div>
-              <p class="muted small">
-                语义 <span class="mono">(id &amp; mask) == (can_id &amp; mask)</span>，只对新到达的帧生效；
-                缓冲里的旧帧还在，想让统计干净先点左侧「清缓冲」。
-              </p>
-            </div>
+        <div class="kv left" id="txResult"></div>
+      </div>
 
-            <div class="fcol">
-              <div class="fcol-h">按位筛选 · 只裁剪屏幕显示</div>
-              <div class="grid">
-                <div class="field narrow"><span>字段</span>
-                  <select id="bitTarget">
-                    <option value="data">数据域</option>
-                    <option value="id">仲裁 ID</option>
-                  </select>
-                </div>
-                <div class="field narrow"><span>起始位</span><input id="bitStart" class="mono" value="0"></div>
-                <div class="field narrow"><span>终止位（可相等）</span>
-                  <input id="bitEnd" class="mono" value="7">
-                </div>
-                <div class="field narrow"><span>内容 hex（不用 0x）</span>
-                  <input id="bitValue" class="mono" placeholder="如 0F">
-                </div>
-                <div class="actions">
-                  <button class="primary" id="btnBitApply">按位筛选</button>
-                  <button id="btnBitClear">清除</button>
-                </div>
-              </div>
-              <div class="chips" id="bitChip"></div>
-              <p class="muted small">
-                <b>bit 0 = 最低位</b>：数据域里 bit <span class="mono">i</span> 是第
-                <span class="mono">i/8</span> 字节的第 <span class="mono">i%8</span> 位
-                （<span class="mono">0~7</span> 为第一字节），ID 的 bit 0 就是最低位。<br>
-                只裁剪显示、不动硬件过滤器；对窗口内已有帧<b>立即生效</b>，
-                清除后立刻恢复（原始帧保留 2400 条）。接口侧查历史用
-                <span class="mono">bit_start / bit_end / bit_value</span>。
-              </p>
-            </div>
+      <!-- 过滤 -->
+      <div class="tabbody" id="tab-filter" hidden>
+        <div class="card">
+          <div class="card-h">
+            <span>帧类别过滤</span>
+            <span class="card-tag">入口 / 推流</span>
           </div>
+          <label class="chk block">
+            <input type="checkbox" id="clsExtended">
+            <span>仅扩展帧<b>过滤掉标准帧（11-bit）</b></span>
+          </label>
+          <label class="chk block">
+            <input type="checkbox" id="clsValid">
+            <span>仅正确帧<b>过滤掉总线错误帧</b></span>
+          </label>
+          <div class="actions" style="margin-top:8px">
+            <button class="primary sm" id="btnClassApply" style="flex:1">作用到会话</button>
+            <button class="sm" id="btnClassScreen" style="flex:1">只过滤显示</button>
+            <button class="danger sm" id="btnClassClear">清除</button>
+          </div>
+          <div class="kv left" id="clsInfo" style="margin-top:9px"></div>
+          <p class="help-note">
+            <b>作用到会话</b>：收帧入口直接拦截（<span class="mono">PUT /frame-filter</span>），不进缓冲与统计。<br>
+            <b>只过滤显示</b>：WS 推流裁剪（<span class="mono">only_extended / only_valid</span>），会话历史不受影响。
+          </p>
         </div>
 
-        <!-- 录波 -->
-        <div class="tabbody" id="tab-record" hidden>
-          <div class="grid">
-            <div class="field narrow"><span>格式</span>
-              <select id="recFormat">
-                <option value="jsonl">jsonl</option><option value="csv">csv</option>
-                <option value="asc">asc</option><option value="blf">blf</option>
+        <div class="card">
+          <div class="card-h">
+            <span>ID / 掩码过滤</span>
+            <span class="card-tag hw">收帧入口</span>
+          </div>
+          <div class="row" style="margin-bottom:8px">
+            <div class="field"><span>can_id</span><input id="fltId" class="mono" value="0x181"></div>
+            <div class="field"><span>掩码</span><input id="fltMask" class="mono" value="0x7FF"></div>
+            <div class="field"><span>帧类型</span>
+              <select id="fltExt"><option value="">不限</option><option value="false">标准</option><option value="true">扩展</option></select>
+            </div>
+          </div>
+          <div class="actions">
+            <button class="sm" id="btnAddFilter">+ 添加规则</button>
+            <button class="primary sm" id="btnApplyFilter" style="flex:1">应用到会话</button>
+            <button class="danger sm" id="btnClearFilter">清除全部</button>
+          </div>
+          <div class="chips" id="filterChips"></div>
+          <p class="help-note">
+            语义 <span class="mono">(id &amp; mask) == (can_id &amp; mask)</span>，仅对新到达帧生效；清空旧帧请点左侧「清缓冲」。
+          </p>
+        </div>
+
+        <div class="card">
+          <div class="card-h">
+            <span>按位筛选</span>
+            <span class="card-tag ui">仅裁剪显示</span>
+          </div>
+          <div class="row" style="margin-bottom:8px">
+            <div class="field"><span>字段</span>
+              <select id="bitTarget">
+                <option value="data">数据域</option>
+                <option value="id">仲裁 ID</option>
               </select>
             </div>
-            <div class="field wide"><span>输出路径（留空自动生成到 recordings/）</span>
-              <input id="recPath" class="mono" placeholder="留空即可">
-            </div>
-            <div class="actions">
-              <button class="primary" id="btnRecStart">开始录制</button>
-              <button class="danger" id="btnRecStop">停止</button>
-            </div>
+            <div class="field"><span>起始位</span><input id="bitStart" class="mono" value="0"></div>
+            <div class="field"><span>终止位</span><input id="bitEnd" class="mono" value="7"></div>
           </div>
-          <div class="kv" id="recInfo" style="margin-top:10px"></div>
-
-          <hr class="sep">
-          <div class="grid">
-            <div class="field wide"><span>回放文件（在下方列表里选，回放在独立窗口里进行）</span>
-              <input id="rpPath" class="mono" placeholder="recordings/xxx.jsonl">
+          <div class="row" style="align-items:flex-end;margin-bottom:8px">
+            <div class="field" style="flex:1">
+              <span>匹配值 (hex，无需 0x)</span>
+              <input id="bitValue" class="mono" placeholder="如 0F">
             </div>
-            <div class="field narrow"><span>速率</span><input id="rpSpeed" class="mono" value="1"></div>
-            <div class="field narrow"><span>固定间隔 ms</span><input id="rpGap" class="mono" placeholder="按原时间戳"></div>
-            <div class="field narrow"><span>次数</span><input id="rpCount" class="mono" value="1"></div>
-            <div class="actions">
-              <label class="chk"><input type="checkbox" id="rpLoop">循环</label>
-              <button class="primary" id="btnReplay">在新窗口回放</button>
-              <button class="danger" id="btnReplayStop">停止</button>
-            </div>
+            <button class="primary sm" id="btnBitApply">按位筛选</button>
+            <button class="sm" id="btnBitClear">清除</button>
           </div>
-          <div style="display:flex;align-items:center;gap:10px;margin-top:12px">
-            <span class="muted">录制文件</span>
-            <button class="sm" id="btnRecList">刷新列表</button>
-            <span class="grow"></span>
-            <span class="muted" id="rpJobs"></span>
-          </div>
-          <table class="filelist" id="recFiles"><tbody></tbody></table>
-        </div>
-
-        <!-- 日志 -->
-        <div class="tabbody" id="tab-log" hidden>
-          <div class="actions" style="margin-bottom:8px">
-            <button class="sm" id="btnLogClear">清空</button>
-            <span class="muted">记录每次请求与错误，便于对照接口行为</span>
-          </div>
-          <pre class="mono" id="logBox" style="margin:0;white-space:pre-wrap;font-size:11.5px;color:#9aa6b8;line-height:1.6"></pre>
+          <div class="chips" id="bitChip"></div>
+          <p class="help-note">
+            <b>bit 0 = 最低位</b>：数据域 bit <span class="mono">i</span> 为第 <span class="mono">i/8</span> 字节的第 <span class="mono">i%8</span> 位。立即作用于当前 2400 帧窗口，清除即恢复。
+          </p>
         </div>
       </div>
-    </main>
+
+      <!-- 录波 / 回放 -->
+      <div class="tabbody" id="tab-record" hidden>
+        <div class="card">
+          <div class="card-h">
+            <span>实时录波</span>
+            <span class="card-tag">Record</span>
+          </div>
+          <div class="row" style="margin-bottom:8px">
+            <div class="field" style="flex:.6"><span>格式</span>
+              <select id="recFormat">
+                <option value="jsonl">jsonl</option>
+                <option value="csv">csv</option>
+                <option value="asc">asc</option>
+                <option value="blf">blf</option>
+              </select>
+            </div>
+            <div class="field" style="flex:1.4">
+              <span>输出路径（留空自动生成）</span>
+              <input id="recPath" class="mono" placeholder="recordings/...">
+            </div>
+          </div>
+          <div class="actions" style="margin-bottom:10px">
+            <button class="primary" id="btnRecStart" style="flex:1">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="currentColor" stroke="none"/></svg>
+              开始录制
+            </button>
+            <button class="danger" id="btnRecStop" style="flex:1">停止录制</button>
+          </div>
+          <div class="kv left" id="recInfo"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-h">
+            <span>回放控制</span>
+            <span class="card-tag">独立窗口</span>
+          </div>
+          <div class="field">
+            <span>回放文件路径</span>
+            <input id="rpPath" class="mono" placeholder="从下方列表选用或手动填写">
+          </div>
+          <div class="row" style="margin-bottom:8px">
+            <div class="field"><span>速率</span><input id="rpSpeed" class="mono" value="1"></div>
+            <div class="field"><span>固定间隔 ms</span><input id="rpGap" class="mono" placeholder="按原时间戳"></div>
+            <div class="field"><span>次数</span><input id="rpCount" class="mono" value="1"></div>
+          </div>
+          <div class="actions">
+            <label class="toggle-pill" style="flex:none;padding:5px 10px">
+              <input type="checkbox" id="rpLoop">循环
+            </label>
+            <button class="primary" id="btnReplay" style="flex:1">在新窗口回放</button>
+            <button class="danger" id="btnReplayStop">停止</button>
+          </div>
+          <div class="muted mono" id="rpJobs" style="margin-top:8px"></div>
+        </div>
+
+        <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:160px">
+          <div class="card-h" style="margin-bottom:4px">
+            <span>录制文件列表</span>
+            <button class="xs" id="btnRecList">刷新列表</button>
+          </div>
+          <div class="filelist-wrap">
+            <table class="filelist" id="recFiles"><tbody></tbody></table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 日志 -->
+      <div class="tabbody" id="tab-log" hidden>
+        <div class="actions">
+          <span class="muted">记录每次 API 请求与 WebSocket 事件</span>
+          <span class="grow"></span>
+          <button class="xs" id="btnLogClear">清空日志</button>
+        </div>
+        <pre class="log-box" id="logBox"></pre>
+      </div>
+    </aside>
   </div>
 
+  <!-- Footer -->
   <footer>
     <span id="ftConn">未连接</span>
+    <span class="ft-sep">|</span>
     <span class="msg" id="ftMsg">就绪</span>
+    <span class="ft-sep">|</span>
     <span id="ftRows">0 帧</span>
   </footer>
 </div>
@@ -480,9 +1042,10 @@
 (function () {
   "use strict";
 
-  var MAX_ROWS = 600;      // 表格里保留的行数上限
+  var MAX_ROWS = 600;      // 实时模式下表格里保留的行数上限
   var FLUSH_MS = 100;      // 渲染节流：500 fps 时每 100ms 也才 50 行
-  var RAW_CAP = 2400;      // 原始帧窗口（不受筛选影响），用于筛选条件变化后重建表格
+  var RAW_CAP = 2400;      // 实时模式的原始帧窗口（不受筛选影响），用于筛选条件变化后重建表格
+  var HIST_PAGE = 2000;    // 历史浏览每页条数（停止刷新后向上滚动一页页加载）
 
   var S = {
     base: "",
@@ -493,8 +1056,14 @@
     pending: [],
     rowCount: 0,
     rawLog: [],            // 原始帧窗口：筛选只影响显示，不清这里
+    // ---- 历史浏览（停止实时刷新后）：虚拟滚动 + 向上滚动分页 ----
+    histMode: false,
+    hist: { frames: [], hasMore: false, loading: false, total: 0, rowH: 0 },
+    histSeq: 0,            // 请求代号：切会话/重载后丢弃旧响应
     idStat: new Map(),     // id -> {count, last, period}
     filters: [],
+    filtersSession: null,  // 会话级类别过滤（收帧入口）
+    clsScreen: null,       // 显示级类别过滤 {extended, valid}
     bit: null,             // 按位筛选条件 {start, end, value, target}
     hidden: 0,             // 当前窗口里被按位筛选挡掉的帧数
     sessions: [],
@@ -509,14 +1078,102 @@
     return n;
   };
 
+  // ---------------------------------------------------------------- 布局交互（折叠 & 拖拽调整宽度）
+  $("btnToggleLeft").onclick = function () {
+    $("leftRail").classList.toggle("collapsed");
+  };
+  $("btnToggleRight").onclick = function () {
+    var collapsed = $("rightDock").classList.toggle("collapsed");
+    $("dockResizer").classList.toggle("hidden", collapsed);
+  };
+
+  (function initResizer() {
+    var resizer = $("dockResizer");
+    var dock = $("rightDock");
+    var dragging = false;
+    resizer.addEventListener("mousedown", function (e) {
+      dragging = true;
+      resizer.classList.add("dragging");
+      document.body.style.userSelect = "none";
+      document.body.style.cursor = "col-resize";
+      e.preventDefault();
+    });
+    window.addEventListener("mousemove", function (e) {
+      if (!dragging) return;
+      var w = Math.max(320, Math.min(640, window.innerWidth - e.clientX));
+      dock.style.width = w + "px";
+    });
+    window.addEventListener("mouseup", function () {
+      if (!dragging) return;
+      dragging = false;
+      resizer.classList.remove("dragging");
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
+    });
+  })();
+
+  // 波特率快捷按钮
+  Array.prototype.forEach.call(document.querySelectorAll(".preset-btn"), function (btn) {
+    btn.onclick = function () {
+      $("bitrate").value = btn.dataset.br;
+    };
+  });
+
+  // 发送数据字节数实时提示
+  function updateTxByteHint() {
+    var raw = $("txData").value.replace(/[\s,;:_\-]/g, "");
+    var bytes = raw.length ? Math.ceil(raw.length / 2) : 0;
+    $("txByteHint").textContent = bytes + " bytes";
+  }
+  $("txData").addEventListener("input", updateTxByteHint);
+  updateTxByteHint();
+
+  function switchTab(name) {
+    var dock = $("rightDock");
+    if (dock.classList.contains("collapsed")) {
+      dock.classList.remove("collapsed");
+      $("dockResizer").classList.remove("hidden");
+    }
+    var tabs = document.querySelectorAll(".tabs button");
+    Array.prototype.forEach.call(tabs, function (b) {
+      b.classList.toggle("active", b.dataset.tab === name);
+    });
+    ["send", "filter", "record", "log"].forEach(function (n) {
+      $("tab-" + n).hidden = n !== name;
+    });
+  }
+
+  $("activeFilterBadge").onclick = function () { switchTab("filter"); };
+  $("hdrRecBadge").onclick = function () { switchTab("record"); };
+
+  function updateFilterIndicators() {
+    var parts = [];
+    if (S.bit) parts.push("按位");
+    if (S.clsScreen) parts.push("显示类别");
+    if (S.filtersSession && (S.filtersSession.is_extended_id != null || S.filtersSession.is_error_frame != null)) {
+      parts.push("会话类别");
+    }
+    if (S.filters && S.filters.length) parts.push("ID×" + S.filters.length);
+    var active = parts.length > 0;
+    $("dotFilter").classList.toggle("on", active);
+    $("activeFilterBadge").classList.toggle("show", active);
+    if (active) $("activeFilterText").textContent = "筛选: " + parts.join(" · ");
+  }
+
+  function updateStreamPill(mode, text) {
+    var pill = $("streamPill");
+    pill.className = "stream-pill" + (mode ? " " + mode : "");
+    if (text != null) $("streamHint").textContent = text;
+  }
+
   // ---------------------------------------------------------------- 基础设施
   function log(msg, kind) {
     var box = $("logBox");
     var t = new Date().toLocaleTimeString("zh-CN", { hour12: false });
-    box.appendChild(document.createTextNode("[" + t + "] " + msg + "\n"));
+    var line = el("span", kind === "err" ? "log-line-err" : "", "[" + t + "] " + msg + "\n");
+    box.appendChild(line);
     if (box.childNodes.length > 400) box.removeChild(box.firstChild);
-    if (kind === "err") { box.lastChild.className = ""; }
-    if (!box.hidden) box.scrollTop = box.scrollHeight;
+    if (!$("tab-log").hidden) box.scrollTop = box.scrollHeight;
   }
 
   function status(msg, kind) {
@@ -531,8 +1188,9 @@
 
   async function api(path, opts) {
     opts = opts || {};
+    var method = opts.method || "GET";
     var url = baseUrl() + "/api/v1" + path;
-    var init = { method: opts.method || "GET", headers: { "Content-Type": "application/json" } };
+    var init = { method: method, headers: { "Content-Type": "application/json" } };
     if (opts.body !== undefined) init.body = JSON.stringify(opts.body);
     var res = await fetch(url, init);
     var json = null;
@@ -544,10 +1202,10 @@
         try { detail = " " + JSON.stringify(err.detail); } catch (e) { detail = ""; }
       }
       var text = (err && (err.message || err.code)) || res.statusText || "请求失败";
-      log(opts.method || "GET" + " " + path + " -> " + res.status + " " + text + detail, "err");
+      log(method + " " + path + " -> " + res.status + " " + text + detail, "err");
       throw new Error(res.status + " " + text);
     }
-    log((opts.method || "GET") + " " + path + " -> " + res.status);
+    log(method + " " + path + " -> " + res.status);
     return json;
   }
 
@@ -612,6 +1270,7 @@
   async function refreshSessions() {
     var r = await api("/buses");
     S.sessions = r.data || [];
+    $("sessCount").textContent = String(S.sessions.length);
     // 刷新页面后自动接上第一条会话，省得每次手动点一遍。
     // 只在首次加载时做，避免用户刚关掉又被自动选回去。
     if (!S.busId && S.sessions.length && !S.bootstrapped) {
@@ -626,9 +1285,13 @@
     }
     S.sessions.forEach(function (s) {
       var d = el("div", "sess" + (s.id === S.busId ? " active" : ""));
-      d.appendChild(el("span", "name", s.id));
-      var meta = s.interface + " · " + (s.config.listen_only ? "只监听" : "可发帧");
-      d.appendChild(el("span", "meta", meta));
+      var top = el("div", "sess-top");
+      top.appendChild(el("span", "name", s.id));
+      var lo = !!(s.config && s.config.listen_only);
+      top.appendChild(el("span", "sess-tag " + (lo ? "ro" : "rw"), lo ? "只监听" : "可发帧"));
+      d.appendChild(top);
+      var meta = el("div", "meta", s.interface + " · " + (s.channel || "—"));
+      d.appendChild(meta);
       d.onclick = function () { selectSession(s.id); };
       box.appendChild(d);
     });
@@ -638,6 +1301,9 @@
   async function selectSession(id) {
     if (S.busId === id) return;
     S.busId = id;
+    S.paused = false;
+    S.histMode = false;
+    setPauseBtnState(false);
     closeWs();
     clearTable();
     await refreshSessions();
@@ -647,6 +1313,8 @@
   async function refreshSessionDetail() {
     if (!S.busId) {
       ["kvId", "kvCh", "kvState", "kvTiming", "kvHw"].forEach(function (k) { $(k).textContent = "—"; });
+      $("banner").className = "banner";
+      updateFilterIndicators();
       return;
     }
     try {
@@ -664,6 +1332,8 @@
         : "无";
       S.filters = (b.filters || []).slice();
       renderChips();
+      await loadFrameFilter();
+      updateFilterIndicators();
 
       var lo = b.config.listen_only;
       var real = b.interface === "pcan" || b.interface === "socketcan" || b.interface === "kvaser" || b.interface === "vector";
@@ -680,8 +1350,13 @@
     } catch (e) { /* 会话可能已被关闭 */ }
   }
 
-  var btnOpen = $("btnOpen");
-  btnOpen.onclick = guarded(async function () {
+  function setPauseBtnState(paused) {
+    var btn = $("btnPause");
+    btn.textContent = paused ? "继续" : "停止";
+    btn.classList.toggle("warn-btn", paused);
+  }
+
+  $("btnOpen").onclick = guarded(async function () {
     var cfg = {
       interface: $("iface").value || "auto",
       channel: $("channel").value.trim() || null,
@@ -695,6 +1370,9 @@
     var r = await api("/buses", { method: "POST", body: cfg });
     status("通道已打开：" + r.data.id, "ok");
     S.busId = r.data.id;
+    S.paused = false;
+    S.histMode = false;
+    setPauseBtnState(false);
     clearTable();
     await refreshSessions();
     await connectWs();
@@ -706,7 +1384,11 @@
     closeWs();
     await api("/buses/" + id, { method: "DELETE" });
     S.busId = null;
+    S.paused = false;
+    S.histMode = false;
+    setPauseBtnState(false);
     clearTable();
+    updateStreamPill("", "未连接");
     status("已关闭 " + id, "ok");
     await refreshSessions();
   });
@@ -717,6 +1399,7 @@
       if (id === "btnFlush") {
         var r = await api("/buses/" + S.busId + "/flush", { method: "POST" });
         clearTable();
+        if (S.histMode) reloadHistory();
         status("缓冲已清空，丢弃 " + r.data.dropped + " 帧", "ok");
       } else if (id === "btnReset") {
         var r2 = await api("/buses/" + S.busId + "/reset", { method: "POST" });
@@ -735,15 +1418,17 @@
     if (!S.busId) return;
     var wsBase = baseUrl().replace(/^http/, "ws");
     var url = wsBase + "/api/v1/ws/buses/" + encodeURIComponent(S.busId);
+    // 显示层类别过滤交给服务端推流时裁掉：帧率高时这部分省的是带宽
+    var q = classQuery();
+    if (q) url += "?" + q;
     var ws = new WebSocket(url);
     S.ws = ws;
 
     ws.onopen = function () {
       S.wsOpen = true;
-      $("streamHint").textContent = "实时流已连接：" + S.busId;
+      updateStreamPill("live", "实时流已连接：" + S.busId);
       status("实时流已连接", "ok");
       log("WS 已连接 " + url);
-      // 保活：服务端会把 ping 回成 pong
       if (S.pingTimer) clearInterval(S.pingTimer);
       S.pingTimer = setInterval(function () {
         if (ws.readyState === 1) ws.send("ping");
@@ -762,7 +1447,7 @@
       if (d.type === "frame") {
         if (!S.paused) S.pending.push(d.frame);
       } else if (d.type === "hello") {
-        $("streamHint").textContent = "实时流：" + d.bus_id + " · " + d.channel;
+        updateStreamPill("live", "实时流：" + d.bus_id + " · " + d.channel);
       } else if (d.type === "bus_closed") {
         status("会话已关闭，实时流断开", "err");
       }
@@ -771,7 +1456,7 @@
     ws.onclose = function () {
       S.wsOpen = false;
       if (S.pingTimer) clearInterval(S.pingTimer);
-      if (S.busId) $("streamHint").textContent = "实时流已断开";
+      if (S.busId && !S.histMode) updateStreamPill("", "实时流已断开");
       log("WS 断开");
     };
 
@@ -789,9 +1474,7 @@
     S.wsOpen = false;
   }
 
-  // ---------------------------------------------------------------- 帧表
-  function twoDigits(n) { return (n < 16 ? "0" : "") + n.toString(16).toUpperCase(); }
-
+  // ---------------------------------------------------------------- 帧表工具
   function spacedHex(hex) {
     if (!hex) return "";
     var out = [];
@@ -820,7 +1503,7 @@
       return Math.floor(f.id / Math.pow(2, start)) % Math.pow(2, width);
     }
     var bytes = f.data_bytes || [];
-    if (end >= bytes.length * 8) return null;   // 帧太短：这段位不存在
+    if (end >= bytes.length * 8) return null;
     var out = 0;
     for (var k = 0; k < width; k++) {
       var i = start + k;
@@ -834,6 +1517,100 @@
     var v = bitExtract(f, S.bit.target, S.bit.start, S.bit.end);
     return v !== null && v === S.bit.value;
   }
+
+  // ---------------------------------------------------------------- 帧类别过滤
+  function classMatch(f) {
+    if (!S.clsScreen) return true;
+    if (S.clsScreen.extended && !f.is_extended_id) return false;
+    if (S.clsScreen.valid && f.is_error_frame) return false;
+    return true;
+  }
+
+  function classQuery() {
+    var q = [];
+    if (S.clsScreen && S.clsScreen.extended) q.push("only_extended=1");
+    if (S.clsScreen && S.clsScreen.valid) q.push("only_valid=1");
+    return q.join("&");
+  }
+
+  function renderClsInfo(extra) {
+    var box = $("clsInfo");
+    box.innerHTML = "";
+    var sess = S.filtersSession || {};
+    var rows = {
+      "会话过滤": (sess.is_extended_id == null && sess.is_error_frame == null)
+        ? "未启用（收全部类别）"
+        : "滤掉" +
+          (sess.is_extended_id === true ? "扩展帧" : sess.is_extended_id === false ? "标准帧" : "") +
+          (sess.is_extended_id !== null && sess.is_error_frame === true ? " + " : "") +
+          (sess.is_error_frame === true ? "错误帧" : ""),
+      "显示过滤": S.clsScreen
+        ? (S.clsScreen.extended ? "仅扩展" : "") + (S.clsScreen.extended && S.clsScreen.valid ? " + " : "") +
+          (S.clsScreen.valid ? "仅正确" : "")
+        : "未启用"
+    };
+    if (extra) Object.keys(extra).forEach(function (k) { rows[k] = extra[k]; });
+    Object.keys(rows).forEach(function (k) {
+      box.appendChild(el("dt", null, k));
+      box.appendChild(el("dd", null, String(rows[k])));
+    });
+    updateFilterIndicators();
+  }
+
+  function syncClsBoxes() {
+    $("clsExtended").checked = !!(S.clsScreen && S.clsScreen.extended);
+    $("clsValid").checked = !!(S.clsScreen && S.clsScreen.valid);
+  }
+
+  async function loadFrameFilter(renderOnly) {
+    if (!S.busId) { S.filtersSession = null; renderClsInfo(); return; }
+    try {
+      var r = await api("/buses/" + S.busId + "/frame-filter");
+      S.filtersSession = r.data.frame_filter || null;
+    } catch (e) { S.filtersSession = null; }
+    if (!renderOnly) renderClsInfo();
+  }
+
+  $("btnClassApply").onclick = guarded(async function () {
+    if (!S.busId) return status("先打开通道", "err");
+    var spec = {};
+    if ($("clsExtended").checked) spec.is_extended_id = false;
+    if ($("clsValid").checked) spec.is_error_frame = true;
+    var r = await api("/buses/" + S.busId + "/frame-filter", { method: "PUT", body: { frame_filter: spec } });
+    S.filtersSession = r.data.frame_filter;
+    S.clsScreen = null;
+    syncClsBoxes();
+    if (S.busId) { closeWs(); await connectWs(); }
+    renderClsInfo({ 生效位置: "收帧入口（软件）" });
+    status("会话过滤已生效：" + (spec.is_extended_id === false ? "滤掉标准帧 " : "") +
+      (spec.is_error_frame ? "滤掉错误帧" : ""), "ok");
+  });
+
+  $("btnClassScreen").onclick = guarded(async function () {
+    var ext = $("clsExtended").checked;
+    var val = $("clsValid").checked;
+    S.clsScreen = (ext || val) ? { extended: ext, valid: val } : null;
+    if (S.busId) { closeWs(); await connectWs(); }
+    rebuildTable();
+    renderClsInfo();
+    status(S.clsScreen
+      ? "显示过滤已生效（" + (ext ? "仅扩展帧 " : "") + (val ? "仅正确帧" : "") + "），历史仍在缓冲里"
+      : "显示过滤已清除", "ok");
+  });
+
+  $("btnClassClear").onclick = guarded(async function () {
+    S.clsScreen = null;
+    syncClsBoxes();
+    if (S.busId) {
+      await api("/buses/" + S.busId + "/frame-filter", { method: "DELETE" });
+      S.filtersSession = null;
+      closeWs();
+      await connectWs();
+    }
+    rebuildTable();
+    renderClsInfo();
+    status("类别过滤已全部清除，恢复接收全部类别", "ok");
+  });
 
   function parseHexBits(text) {
     var cleaned = String(text || "").replace(/[\s,;:_\-]/g, "").replace(/0[xX]/g, "");
@@ -864,18 +1641,15 @@
     if (S.rawLog.length > RAW_CAP) S.rawLog.splice(0, S.rawLog.length - RAW_CAP);
   }
 
-  // 一行 DOM。帧统计（周期估计、计数）在这里顺带推进，保证「表里看到的」和
-  // 「统计数字」永远同源——重建表格时也走这条路径，否则两边的计数会分叉。
   function buildRow(f) {
-    var st = noteFrame(f);
+    var st = f._stat || noteFrame(f);
     var tr = document.createElement("tr");
     if (!f.is_rx) tr.className = "tx";
     if (f.is_error_frame) tr.className = "err";
 
     var tdT = el("td", "t", fmtTime(f));
     var tdDir = el("td");
-    var pill = el("span", "pill " + (f.is_rx ? "rx" : "tx"), f.is_rx ? "RX" : "TX");
-    tdDir.appendChild(pill);
+    tdDir.appendChild(el("span", "pill " + (f.is_rx ? "rx" : "tx"), f.is_rx ? "RX" : "TX"));
     var tdId = el("td", "id", f.id_hex || ("0x" + f.id.toString(16).toUpperCase()));
     var tdType = el("td");
     if (f.is_extended_id) tdType.appendChild(el("span", "pill ext", "EXT"));
@@ -891,23 +1665,36 @@
     tr.appendChild(tdT); tr.appendChild(tdDir); tr.appendChild(tdId); tr.appendChild(tdType);
     tr.appendChild(tdDlc); tr.appendChild(tdData); tr.appendChild(tdPeriod); tr.appendChild(tdCount);
 
-    // 点一行就把这帧的 ID / 数据填进发送区，改造报文最省事
-    tr.onclick = function () { fillTx(f); };
+    tr.onclick = function () {
+      tr.classList.add("row-picked");
+      setTimeout(function () { tr.classList.remove("row-picked"); }, 350);
+      fillTx(f);
+    };
     return tr;
   }
 
   function updateFooter() {
-    $("emptyHint").style.display = S.rowCount ? "none" : "block";
-    $("ftRows").textContent = S.rowCount + " 帧" + (S.hidden ? "（筛掉 " + S.hidden + "）" : "");
+    var has = S.histMode ? S.hist.frames.length : S.rowCount;
+    $("emptyHint").style.display = has ? "none" : "block";
+    if (S.histMode) {
+      var loaded = S.hist.frames.length;
+      var text = "历史浏览 " + loaded + " 帧";
+      if (S.hist.total && loaded < S.hist.total) text += " / 共 " + S.hist.total + " 帧";
+      text += S.hist.hasMore ? "（向上滚动加载更早）" : "（已到最早）";
+      if (S.hist.loading) text += "  加载中…";
+      $("ftRows").textContent = text;
+    } else {
+      $("ftRows").textContent = S.rowCount + " 帧" + (S.hidden ? "（筛掉 " + S.hidden + "）" : "");
+    }
     $("sIds").textContent = String(S.idStat.size);
   }
 
   function flushRows() {
+    if (S.histMode) { S.pending = []; return; }
     if (!S.pending.length) return;
     var batch = S.pending;
     S.pending = [];
 
-    // 一次进来太多就别逐行拼，只留最后一批，避免 DOM 被冲垮
     if (batch.length > MAX_ROWS) batch = batch.slice(-MAX_ROWS);
 
     var tbody = $("rows");
@@ -915,15 +1702,13 @@
     var appended = 0;
     for (var i = 0; i < batch.length; i++) {
       var f = batch[i];
-      // 原始帧一律留在 rawLog 里：筛选只是「不显示」，不是「丢掉」，
-      // 否则清除筛选后那些帧永远回不来（用户看到的正是这个）。
       pushRaw(f);
-      if (!bitMatch(f)) { S.hidden++; continue; }
+      if (!bitMatch(f) || !classMatch(f)) { S.hidden++; continue; }
       frag.appendChild(buildRow(f));
       appended++;
     }
     tbody.appendChild(frag);
-    S.rowCount += appended;   // 只数真正上屏的行，别把被筛掉的也计入
+    S.rowCount += appended;
 
     var over = S.rowCount - MAX_ROWS;
     if (over > 0) {
@@ -940,10 +1725,8 @@
     updateFooter();
   }
 
-  // 筛选条件一变就按 rawLog 整表重建。
-  // 之前筛选在渲染时丢帧，清除后只对「之后到达的帧」生效，看着就是帧没恢复。
   function rebuildTable() {
-    // 先把还没渲染的帧并进原始窗口，否则重建后它们会被当成「新帧」追加到表尾
+    if (S.histMode) { reloadHistory(); return; }
     if (S.pending.length) {
       for (var p = 0; p < S.pending.length; p++) pushRaw(S.pending[p]);
       S.pending = [];
@@ -957,7 +1740,7 @@
 
     var matched = [];
     for (var i = 0; i < S.rawLog.length; i++) {
-      if (bitMatch(S.rawLog[i])) matched.push(S.rawLog[i]);
+      if (bitMatch(S.rawLog[i]) && classMatch(S.rawLog[i])) matched.push(S.rawLog[i]);
       else S.hidden++;
     }
     if (matched.length > MAX_ROWS) matched = matched.slice(-MAX_ROWS);
@@ -976,10 +1759,222 @@
     S.rowCount = 0;
     S.hidden = 0;
     S.idStat.clear();
+    S.hist.frames = [];
+    S.hist.hasMore = false;
+    S.hist.loading = false;
+    S.hist.total = 0;
+    S.histSeq++;
     $("emptyHint").style.display = "block";
-    $("ftRows").textContent = "0 帧";
-    $("sIds").textContent = "0";
+    updateFooter();
   }
+
+  // ---------------------------------------------------------------- 历史浏览
+  function histFilterQuery() {
+    var q = [];
+    if (S.clsScreen && S.clsScreen.extended) q.push("only_extended=1");
+    if (S.clsScreen && S.clsScreen.valid) q.push("only_valid=1");
+    if (S.bit) {
+      q.push("bit_start=" + S.bit.start);
+      q.push("bit_end=" + S.bit.end);
+      q.push("bit_target=" + encodeURIComponent(S.bit.target));
+      q.push("bit_value=" + encodeURIComponent(S.bit.value.toString(16)));
+    }
+    return q;
+  }
+
+  async function fetchHistoryPage(before) {
+    var q = histFilterQuery();
+    q.push("limit=" + HIST_PAGE);
+    if (before != null) q.push("before=" + encodeURIComponent(String(before)));
+    var r = await api("/buses/" + S.busId + "/frames?" + q.join("&"));
+    return r.data;
+  }
+
+  function recomputeHistStats() {
+    var frames = S.hist.frames;
+    S.idStat.clear();
+    for (var i = 0; i < frames.length; i++) {
+      var f = frames[i];
+      var st = S.idStat.get(f.id);
+      if (!st) { st = { count: 0, last: null, period: null }; S.idStat.set(f.id, st); }
+      st.count += 1;
+      var now = f.timestamp || 0;
+      if (st.last != null) {
+        var delta = (now - st.last) * 1000;
+        if (delta > 0 && delta < 60000) {
+          st.period = st.period == null ? delta : st.period * 0.7 + delta * 0.3;
+        }
+      }
+      st.last = now;
+      f._stat = { count: st.count, period: st.period };
+    }
+  }
+
+  function spacerRow(height) {
+    var tr = document.createElement("tr");
+    tr.className = "spacer";
+    var td = document.createElement("td");
+    td.colSpan = 8;
+    td.style.height = Math.max(0, height) + "px";
+    td.style.padding = "0";
+    td.style.border = "0";
+    td.style.lineHeight = "0";
+    tr.appendChild(td);
+    return tr;
+  }
+
+  function renderHistoryWindow() {
+    var tbody = $("rows");
+    var frames = S.hist.frames;
+    var N = frames.length;
+    var wrap = $("tableWrap");
+    if (!N) { tbody.innerHTML = ""; updateFooter(); return; }
+    var rowH = S.hist.rowH || 25;
+    var viewH = wrap.clientHeight || 400;
+    var start = Math.max(0, Math.floor(wrap.scrollTop / rowH) - 10);
+    var end = Math.min(N, start + Math.ceil(viewH / rowH) + 30);
+    var frag = document.createDocumentFragment();
+    if (start > 0) frag.appendChild(spacerRow(start * rowH));
+    for (var i = start; i < end; i++) {
+      var tr = buildRow(frames[i]);
+      tr.dataset.hist = "1";
+      frag.appendChild(tr);
+    }
+    if (end < N) frag.appendChild(spacerRow((N - end) * rowH));
+    tbody.innerHTML = "";
+    tbody.appendChild(frag);
+    if (!S.hist.rowH) {
+      var probe = tbody.querySelector('tr[data-hist="1"]');
+      if (probe) {
+        var h = probe.getBoundingClientRect().height;
+        if (h > 4) {
+          S.hist.rowH = h;
+          renderHistoryWindow();
+          return;
+        }
+      }
+    }
+    updateFooter();
+  }
+
+  function scrollHistoryToNewest() {
+    var wrap = $("tableWrap");
+    wrap.scrollTop = wrap.scrollHeight;
+    renderHistoryWindow();
+  }
+
+  async function enterHistoryMode() {
+    if (!S.busId) return;
+    S.histMode = true;
+    S.pending = [];
+    S.rawLog = [];
+    S.rowCount = 0;
+    S.hidden = 0;
+    S.idStat.clear();
+    S.hist = { frames: [], hasMore: false, loading: false, total: 0, rowH: 0 };
+    var seq = ++S.histSeq;
+    $("rows").innerHTML = "";
+    updateStreamPill("hist", "已停止刷新，正在加载历史…");
+    try {
+      var data = await fetchHistoryPage(null);
+      if (seq !== S.histSeq || !S.histMode) return;
+      S.hist.frames = data.frames || [];
+      S.hist.hasMore = !!data.has_more;
+      S.hist.total = data.total || S.hist.frames.length;
+      recomputeHistStats();
+      renderHistoryWindow();
+      scrollHistoryToNewest();
+      updateStreamPill("hist", "历史浏览 · 已加载 " + S.hist.frames.length +
+        (S.hist.total ? " / " + S.hist.total : "") + " 帧");
+      status("已停止实时刷新：共 " + S.hist.total + " 帧，向上滚动可一直翻到最早一帧", "ok");
+    } catch (e) {
+      if (seq === S.histSeq) status("加载历史失败：" + e.message, "err");
+    }
+  }
+
+  function exitHistoryMode() {
+    S.histMode = false;
+    clearTable();
+    updateStreamPill(S.wsOpen ? "live" : "", S.wsOpen ? "实时流运行中" : "已恢复实时模式");
+    status("已恢复实时刷新", "ok");
+  }
+
+  async function reloadHistory() {
+    if (!S.histMode || !S.busId) return;
+    var seq = ++S.histSeq;
+    S.hist.frames = [];
+    S.hist.hasMore = false;
+    S.hist.loading = false;
+    S.hist.total = 0;
+    S.rowCount = 0;
+    S.hidden = 0;
+    S.idStat.clear();
+    $("rows").innerHTML = "";
+    updateFooter();
+    try {
+      var data = await fetchHistoryPage(null);
+      if (seq !== S.histSeq || !S.histMode) return;
+      S.hist.frames = data.frames || [];
+      S.hist.hasMore = !!data.has_more;
+      S.hist.total = data.total || S.hist.frames.length;
+      recomputeHistStats();
+      renderHistoryWindow();
+      scrollHistoryToNewest();
+      updateStreamPill("hist", "历史浏览 · 已加载 " + S.hist.frames.length +
+        (S.hist.total ? " / " + S.hist.total : "") + " 帧");
+    } catch (e) {
+      if (seq === S.histSeq) status("历史查询失败：" + e.message, "err");
+    }
+    updateFooter();
+  }
+
+  async function loadHistoryOlder() {
+    if (!S.histMode || S.hist.loading || !S.hist.hasMore || !S.hist.frames.length) return;
+    S.hist.loading = true;
+    var seq = S.histSeq;
+    var before = S.hist.frames[0].timestamp;
+    updateFooter();
+    try {
+      var data = await fetchHistoryPage(before);
+      if (seq !== S.histSeq || !S.histMode) return;
+      var older = data.frames || [];
+      if (older.length) {
+        var wrap = $("tableWrap");
+        var oldTop = wrap.scrollTop;
+        S.hist.frames = older.concat(S.hist.frames);
+        recomputeHistStats();
+        S.hist.hasMore = !!data.has_more;
+        S.hist.total = data.total || S.hist.total;
+        wrap.scrollTop = oldTop + older.length * (S.hist.rowH || 25);
+        renderHistoryWindow();
+        updateStreamPill("hist", "历史浏览 · 已加载 " + S.hist.frames.length +
+          (S.hist.total ? " / " + S.hist.total : "") + " 帧");
+        status("已加载更早 " + older.length + " 帧，已加载共 " + S.hist.frames.length + " 帧", "ok");
+      } else {
+        if (data.has_more) {
+          status("更早的匹配帧超出单次扫描上限，已停止在这之前（可放宽筛选条件）", "err");
+        }
+        S.hist.hasMore = false;
+      }
+    } catch (e) {
+      status("加载更早帧失败：" + e.message, "err");
+    } finally {
+      if (seq === S.histSeq) { S.hist.loading = false; updateFooter(); }
+    }
+  }
+
+  var histScrollTimer = null;
+  $("tableWrap").addEventListener("scroll", function () {
+    if (!S.histMode) return;
+    if (histScrollTimer) return;
+    histScrollTimer = setTimeout(function () {
+      histScrollTimer = null;
+      if (!S.histMode) return;
+      renderHistoryWindow();
+      var wrap = $("tableWrap");
+      if (wrap.scrollTop < 260 && S.hist.hasMore && !S.hist.loading) loadHistoryOlder();
+    }, 60);
+  });
 
   function fillTx(f) {
     $("txId").value = f.id_hex || ("0x" + f.id.toString(16).toUpperCase());
@@ -987,33 +1982,62 @@
     $("txExt").checked = !!f.is_extended_id;
     $("txFd").checked = !!f.is_fd;
     $("txBrs").checked = !!f.bitrate_switch;
-    status("已填入该帧，可直接重发");
+    updateTxByteHint();
+    switchTab("send");
+    status("已填入该帧到发送区，可直接修改重发");
   }
 
-  $("btnPause").onclick = function () {
-    S.paused = !S.paused;
-    this.textContent = S.paused ? "继续" : "暂停";
-    $("streamHint").textContent = S.paused ? "已暂停（帧仍在后台接收，不渲染）" : "实时流运行中";
-  };
+  $("btnPause").onclick = guarded(async function () {
+    if (S.paused) {
+      S.paused = false;
+      setPauseBtnState(false);
+      exitHistoryMode();
+      return;
+    }
+    S.paused = true;
+    setPauseBtnState(true);
+    if (!S.busId) { updateStreamPill("hist", "已停止（未连接会话）"); return; }
+    await enterHistoryMode();
+  });
+
   $("btnClear").onclick = function () { clearTable(); status("已清屏"); };
 
   $("btnExport").onclick = function () {
-    var rows = $("rows").querySelectorAll("tr");
-    if (!rows.length) return status("表格是空的", "err");
     var lines = ["time,dir,id,type,dlc,data,period_ms,count"];
-    rows.forEach(function (tr) {
-      var c = tr.children;
-      lines.push([
-        c[0].textContent,
-        c[1].textContent,
-        c[2].textContent,
-        c[3].textContent || "",
-        c[4].textContent,
-        '"' + c[5].textContent + '"',
-        c[6].textContent,
-        c[7].textContent
-      ].join(","));
-    });
+    if (S.histMode) {
+      var frames = S.hist.frames;
+      if (!frames.length) return status("表格是空的", "err");
+      frames.forEach(function (f) {
+        var st = f._stat || { period: null, count: 0 };
+        var type = (f.is_extended_id ? "EXT " : "") + (f.is_fd ? "FD " : "") + (f.is_remote_frame ? "RTR" : "");
+        lines.push([
+          fmtTime(f),
+          f.is_rx ? "RX" : "TX",
+          f.id_hex || ("0x" + f.id.toString(16).toUpperCase()),
+          type.trim() || "—",
+          String(f.dlc),
+          '"' + spacedHex(f.data) + '"',
+          st.period == null ? "" : st.period.toFixed(1),
+          String(st.count)
+        ].join(","));
+      });
+    } else {
+      var rows = $("rows").querySelectorAll("tr");
+      if (!rows.length) return status("表格是空的", "err");
+      rows.forEach(function (tr) {
+        var c = tr.children;
+        lines.push([
+          c[0].textContent,
+          c[1].textContent,
+          c[2].textContent,
+          c[3].textContent || "",
+          c[4].textContent,
+          '"' + c[5].textContent + '"',
+          c[6].textContent,
+          c[7].textContent
+        ].join(","));
+      });
+    }
     var blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -1025,6 +2049,7 @@
 
   $("btnPoll").onclick = guarded(async function () {
     if (!S.busId) return status("先打开通道", "err");
+    if (S.histMode) return status("历史浏览中，先点「继续」回到实时模式再轮询", "err");
     var r = await api("/buses/" + S.busId + "/receive", {
       method: "POST",
       body: { count: 50, timeout_ms: 500 }
@@ -1043,21 +2068,28 @@
     try {
       var r = await api("/buses/" + S.busId + "/stats");
       var s = r.data.stats;
+      var loadPct = Math.min(100, Math.max(0, s.bus_load * 100));
       $("sRxFps").textContent = s.rx_rate_fps.toFixed(0);
       $("sTxFps").textContent = s.tx_rate_fps.toFixed(0);
-      $("sLoad").textContent = (s.bus_load * 100).toFixed(1) + "%";
+      $("sLoad").textContent = loadPct.toFixed(1) + "%";
+      $("sLoadBar").style.width = loadPct.toFixed(1) + "%";
       $("sRxTotal").textContent = s.rx_frames;
       $("sTxTotal").textContent = s.tx_frames;
       $("sErr").textContent = s.error_frames;
+      $("sErr").style.color = s.error_frames > 0 ? "var(--err)" : "";
       $("sState").textContent = r.data.state;
       $("sState").style.color =
         r.data.state === "active" ? "var(--ok)" :
         r.data.state === "error-passive" ? "var(--warn)" : "var(--err)";
       if (s.last_error) status("最近错误：" + s.last_error, "err");
 
-      // 录制状态跟着刷新，避免用户以为没在录
       var rec = r.data.recording || {};
       renderRecInfo(rec);
+
+      if (r.data.frame_filter) {
+        S.filtersSession = r.data.frame_filter;
+        updateFilterIndicators();
+      }
     } catch (e) { /* 会话可能被关掉 */ }
   }
   setInterval(pollStats, 1000);
@@ -1129,8 +2161,7 @@
       });
       status("事务完成，往返 " + (lat.avg != null ? lat.avg + " ms" : "?"), "ok");
     } catch (e) {
-      // 无应答时后端返回 408，这是断言在正常工作，不是故障
-      showTxResult({ 结果: "超时未收到期望帧", 提示: "确认对端是否应答，或把期望 ID 改成 null 收任意帧" });
+      showTxResult({ 结果: "超时未收到期望帧", 提示: "确认对端是否应答，或把期望 ID 留空收任意帧" });
       status("事务超时：" + e.message, "err");
     }
   });
@@ -1138,7 +2169,7 @@
   $("btnCyclic").onclick = guarded(async function () {
     if (!S.busId) return status("先打开通道", "err");
     var period = Number($("txGap").value);
-    if (!period) return status("周期发送的周期不能为 0，请在「间隔 ms」里填周期", "err");
+    if (!period) return status("周期发送的周期不能为 0，请在「间隔/周期 ms」里填周期", "err");
     var r = await api("/buses/" + S.busId + "/cyclic", {
       method: "POST",
       body: { frames: [txFrame()], period_ms: period }
@@ -1153,19 +2184,20 @@
     status("已停止 " + r.data.stopped + " 个周期任务", "ok");
   });
 
-  // ---------------------------------------------------------------- 过滤
+  // ---------------------------------------------------------------- ID/掩码过滤
   function renderChips() {
     var box = $("filterChips");
     box.innerHTML = "";
     if (!S.filters.length) {
-      box.appendChild(el("span", "muted", "当前没有过滤器（接收全部报文）"));
+      box.appendChild(el("span", "muted", "当前没有 ID 过滤器（接收全部报文）"));
+      updateFilterIndicators();
       return;
     }
     S.filters.forEach(function (f, idx) {
       var chip = el("span", "chip");
       var ext = f.is_extended_id === true ? " EXT" : f.is_extended_id === false ? " STD" : "";
       chip.appendChild(el("span", null,
-        "0x" + Number(f.can_id).toString(16).toUpperCase() + " / mask 0x" +
+        "0x" + Number(f.can_id).toString(16).toUpperCase() + " / 0x" +
         Number(f.id_mask).toString(16).toUpperCase() + ext));
       var x = el("button", null, "×");
       x.onclick = function () {
@@ -1175,6 +2207,7 @@
       chip.appendChild(x);
       box.appendChild(chip);
     });
+    updateFilterIndicators();
   }
 
   $("btnAddFilter").onclick = function () {
@@ -1213,6 +2246,7 @@
     box.innerHTML = "";
     if (!S.bit) {
       box.appendChild(el("span", "muted", "未启用按位筛选（显示全部帧）"));
+      updateFilterIndicators();
       return;
     }
     var chip = el("span", "chip");
@@ -1224,12 +2258,14 @@
     x.onclick = function () { clearBitFilter(); };
     chip.appendChild(x);
     box.appendChild(chip);
+    updateFilterIndicators();
   }
 
   function clearBitFilter() {
     S.bit = null;
     renderBitChip();
-    rebuildTable();   // 清除后从原始帧窗口重建，之前被挡掉的帧立刻回来
+    rebuildTable();
+    if (S.histMode) { status("已清除按位筛选，正在按新条件重新加载历史", "ok"); return; }
     status("已清除按位筛选，窗口内 " + S.rowCount + " 帧全部恢复显示", "ok");
   }
 
@@ -1248,7 +2284,6 @@
 
     var width = end - start + 1;
     if (width > 53) {
-      // JS 的 Number 只有双精度，超过 53 位就会算错；与其悄悄算错不如挡住
       return status("位段宽度最多 53 位（更宽的请走接口在服务端筛）", "err");
     }
     if (value >= Math.pow(2, width)) {
@@ -1258,7 +2293,8 @@
 
     S.bit = { start: start, end: end, value: value, target: target };
     renderBitChip();
-    rebuildTable();   // 对窗口里已有的帧也立即生效，不必等新帧到达
+    rebuildTable();
+    if (S.histMode) { status("按位筛选已生效，正在按新条件重新加载历史", "ok"); return; }
     status("按位筛选已生效：" + (target === "id" ? "ID" : "数据") + " bit " +
       start + "~" + end + " == 0x" + value.toString(16).toUpperCase() +
       "（命中 " + S.rowCount + " 帧，筛掉 " + S.hidden + " 帧）", "ok");
@@ -1271,22 +2307,28 @@
   function renderRecInfo(info) {
     var box = $("recInfo");
     box.innerHTML = "";
+    var active = !!info.active;
     var rows = {
-      "状态": info.active ? "录制中" : "未录制",
+      "状态": active ? "● 录制中" : "未录制",
       "格式": info.format || "—",
       "帧数": info.frames != null ? info.frames : 0,
       "大小": fmtSize(info.bytes || 0),
       "路径": info.path || "—"
     };
-    if (info.active && info.started_at) {
+    if (active && info.started_at) {
       rows["已录"] = Math.max(0, Math.round(Date.now() / 1000 - info.started_at)) + " s";
     }
     Object.keys(rows).forEach(function (k) {
       box.appendChild(el("dt", null, k));
-      box.appendChild(el("dd", null, String(rows[k])));
+      var dd = el("dd", null, String(rows[k]));
+      if (k === "状态" && active) dd.style.color = "var(--err)";
+      box.appendChild(dd);
     });
-    $("btnRecStart").disabled = !!info.active;
-    $("btnRecStop").disabled = !info.active;
+    $("btnRecStart").disabled = active;
+    $("btnRecStop").disabled = !active;
+    $("dotRec").classList.toggle("on", active);
+    $("hdrRecBadge").classList.toggle("active", active);
+    if (active) $("hdrRecText").textContent = "录制中 · " + (info.frames || 0) + " 帧";
   }
 
   $("btnRecStart").onclick = guarded(async function () {
@@ -1317,18 +2359,21 @@
       if (!files.length) {
         var tr0 = el("tr");
         var td0 = el("td", "muted", "还没有录制文件");
-        td0.colSpan = 4;
+        td0.colSpan = 3;
+        td0.style.textAlign = "center";
+        td0.style.padding = "18px";
         tr0.appendChild(td0);
         tbody.appendChild(tr0);
         return;
       }
       files.forEach(function (f) {
         var tr = el("tr");
-        tr.appendChild(el("td", null, f.name));
-        tr.appendChild(el("td", null, fmtSize(f.size)));
-        tr.appendChild(el("td", null, new Date(f.mtime * 1000).toLocaleString("zh-CN", { hour12: false })));
-        var tdAct = el("td");
-        var b = el("button", "sm", "选用");
+        var tdName = el("td", "fname", f.name);
+        tdName.title = f.path + "\n" + new Date(f.mtime * 1000).toLocaleString("zh-CN", { hour12: false });
+        tr.appendChild(tdName);
+        tr.appendChild(el("td", "fmeta", fmtSize(f.size)));
+        var tdAct = el("td", "fact");
+        var b = el("button", "xs", "选用");
         b.onclick = function (ev) {
           ev.stopPropagation();
           $("rpPath").value = f.path;
@@ -1338,7 +2383,7 @@
           status("已选择 " + f.name + "，可直接回放");
         };
         tdAct.appendChild(b);
-        var bView = el("button", "sm", "查看");
+        var bView = el("button", "xs", "查看");
         bView.title = "在新窗口里打开这个文件";
         bView.style.marginLeft = "4px";
         bView.onclick = function (ev) {
@@ -1348,6 +2393,7 @@
         };
         tdAct.appendChild(bView);
         tr.appendChild(tdAct);
+        tr.onclick = function () { b.click(); };
         tbody.appendChild(tr);
       });
     } catch (e) {
@@ -1360,8 +2406,6 @@
     status("录制文件列表已刷新", "ok");
   });
 
-  // 回放放在独立窗口里：那个窗口既展示文件内容（可再按位筛选），
-  // 也自己发起/停止回放并显示进度——主界面不再重复发一遍，避免双发。
   function openReplayWindow(path, autoplay) {
     var q = ["path=" + encodeURIComponent(path)];
     if (S.busId) q.push("bus=" + encodeURIComponent(S.busId));
@@ -1411,13 +2455,7 @@
   // ---------------------------------------------------------------- 标签页
   var tabs = document.querySelectorAll(".tabs button");
   Array.prototype.forEach.call(tabs, function (btn) {
-    btn.onclick = function () {
-      Array.prototype.forEach.call(tabs, function (b) { b.classList.remove("active"); });
-      btn.classList.add("active");
-      ["send", "filter", "record", "log"].forEach(function (name) {
-        $("tab-" + name).hidden = name !== btn.dataset.tab;
-      });
-    };
+    btn.onclick = function () { switchTab(btn.dataset.tab); };
   });
 
   $("btnLogClear").onclick = function () { $("logBox").textContent = ""; };
@@ -1445,6 +2483,8 @@
 
   initBase();
   renderChips();
+  syncClsBoxes();
+  renderClsInfo();
   renderRecInfo({ active: false, frames: 0, bytes: 0 });
   checkHealth(true).then(function (ok) {
     if (ok) loadRecFiles();
