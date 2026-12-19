@@ -22,10 +22,18 @@ router = APIRouter(prefix="/protocol", tags=["protocol"])
 class IdMapPayload(BaseModel):
     type_start: int = Field(default=4, ge=0, le=28)
     type_end: int = Field(default=7, ge=0, le=28)
-    addr_start: int = Field(default=0, ge=0, le=28)
-    addr_end: int = Field(default=3, ge=0, le=28)
+    addr_start: int = Field(default=16, ge=0, le=28)
+    addr_end: int = Field(default=23, ge=0, le=28)
+    dst_start: int = Field(default=8, ge=0, le=28)
+    dst_end: int = Field(default=15, ge=0, le=28)
+    prio_start: int = Field(default=27, ge=0, le=28)
+    prio_end: int = Field(default=28, ge=0, le=28)
+    btype_start: int = Field(default=24, ge=0, le=28)
+    btype_end: int = Field(default=26, ge=0, le=28)
+    seq_start: int = Field(default=0, ge=0, le=28)
+    seq_end: int = Field(default=3, ge=0, le=28)
     direction_mode: str = Field(default="auto", pattern="^(auto|bit|uplink|downlink)$")
-    dir_bit: int = Field(default=8, ge=0, le=28)
+    dir_bit: int = Field(default=28, ge=0, le=28)
     dir_uplink_val: int = Field(default=1, ge=0, le=1)
 
 
@@ -64,12 +72,14 @@ class AiAnalyzeRequest(BaseModel):
 
 _SYSTEM_PROMPT = (
     "你是变电测控装置（NSD500V/NSD500M）CAN 总线与智能 IO 板协议分析专家。"
-    "当前现场同时运行老协议（DSPCAN 1.09 / 开入 Type=1 / 开出 Type=3 / 老 CPUCAN SOE 子类型 2,3）"
+    "DSPCAN 采用 29 位扩展标识符：Bit28..27 优先级(0=出口/1=错误/2=变化/3=周期)，Bit26..24 板卡类型，"
+    "Bit23..16 源地址，Bit15..8 目的地址，Bit7..4 帧类型(0..15)，Bit3..0 变化发送循环序列号。"
+    "当前现场同时运行老协议（CAN_DSP 1.09 / 开入 Type=1 / 开出 Type=3 / 老 CPUCAN SOE 子类型 2,3）"
     "与新协议扩容版（V0.10 / 开入 Type=14 支持 45~180 点 / 开出 Type=10 带正反校验码 / 新 CPUCAN SOE 子类型 7,8 带和校验）。"
     "请根据输入的统计 JSON 数据，输出简洁、工程化、可执行的中文诊断结论，重点关注：\n"
-    "1. 新老协议并行兼容状态与同板混发冲突；\n"
-    "2. 校验码错误、总线错误帧、跳闸出口报警等异常；\n"
-    "3. 各板卡活跃开入/开出状态与通信周期稳定性；\n"
+    "1. 新老协议并行兼容状态、同插件混发冲突及板件名称/版本；\n"
+    "2. 校验码正反码错误、MCU 告警（电源/DAC/FPGA/STALL）、品质异常、总线错误帧与跳闸出口报警；\n"
+    "3. 各板卡活跃开入/开出状态、优先级分布、变化循环序列号与通信周期稳定性；\n"
     "4. 下一步排查或测试建议。"
 )
 
@@ -139,6 +149,14 @@ def protocol_analyze(
         type_end=req.id_map.type_end,
         addr_start=req.id_map.addr_start,
         addr_end=req.id_map.addr_end,
+        dst_start=req.id_map.dst_start,
+        dst_end=req.id_map.dst_end,
+        prio_start=req.id_map.prio_start,
+        prio_end=req.id_map.prio_end,
+        btype_start=req.id_map.btype_start,
+        btype_end=req.id_map.btype_end,
+        seq_start=req.id_map.seq_start,
+        seq_end=req.id_map.seq_end,
         direction_mode=req.id_map.direction_mode,
         dir_bit=req.id_map.dir_bit,
         dir_uplink_val=req.id_map.dir_uplink_val,

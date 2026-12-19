@@ -1138,27 +1138,27 @@
           </div>
 
           <details class="cfg-fold">
-            <summary>CAN ID 位段映射设置（按 1.09 协议可调）</summary>
-            <div class="row" style="margin-bottom:6px">
-              <div class="field"><span>帧类型起始位</span><input id="pmTypeStart" class="mono" value="4"></div>
-              <div class="field"><span>帧类型终止位</span><input id="pmTypeEnd" class="mono" value="7"></div>
+            <summary>CAN_DSP 1.09 29位 ID 位段映射（已按协议固化，可微调）</summary>
+            <div class="muted mono" style="margin-bottom:6px;font-size:10.5px">
+              Bit28..27 优先级 · Bit26..24 板卡类型 · Bit23..16 源地址 · Bit15..8 目的地址 · Bit7..4 帧类型 · Bit3..0 循环序号
             </div>
             <div class="row" style="margin-bottom:6px">
-              <div class="field"><span>板卡地址起始位</span><input id="pmAddrStart" class="mono" value="0"></div>
-              <div class="field"><span>板卡地址终止位</span><input id="pmAddrEnd" class="mono" value="3"></div>
+              <div class="field"><span>帧类型 (bit)</span><div class="row"><input id="pmTypeStart" class="mono" value="4"><input id="pmTypeEnd" class="mono" value="7"></div></div>
+              <div class="field"><span>源地址 (bit)</span><div class="row"><input id="pmAddrStart" class="mono" value="16"><input id="pmAddrEnd" class="mono" value="23"></div></div>
             </div>
-            <div class="row">
+            <div class="row" style="margin-bottom:6px">
+              <div class="field"><span>目的地址 (bit)</span><div class="row"><input id="pmDstStart" class="mono" value="8"><input id="pmDstEnd" class="mono" value="15"></div></div>
               <div class="field">
                 <span>上下行判定</span>
                 <select id="pmDirMode">
-                  <option value="auto">自动（RX=上行 / TX=下行）</option>
+                  <option value="auto">按 1.09 协议语义自动判定</option>
                   <option value="bit">按 CAN ID 方向位</option>
                   <option value="uplink">全部按上行 (IO→DSP)</option>
                   <option value="downlink">全部按下行 (DSP→IO)</option>
                 </select>
               </div>
-              <div class="field" style="flex:.65"><span>方向位 bit</span><input id="pmDirBit" class="mono" value="8"></div>
             </div>
+            <input id="pmDirBit" type="hidden" value="28">
           </details>
 
           <div class="actions" style="margin-top:10px">
@@ -1185,9 +1185,14 @@
             <div class="seg-old" id="vbOld" style="width:0%"></div>
             <div class="seg-compat" id="vbCompat" style="width:0%"></div>
           </div>
-          <div id="protoDiag" class="help-note" style="margin-top:0">点击上方「开始协议统计与分析」，自动区分 NSD500V/NSD500M 新老协议报文并统计各板卡状态。</div>
+          <div id="protoDiag" class="help-note" style="margin-top:0">点击上方「开始协议统计与分析」，自动按 CAN_DSP 1.09（29位扩展 ID）与 V0.10 新协议解析报文并统计各板卡状态。</div>
+          <div id="protoPrioBar" class="muted mono" style="margin-top:6px;font-size:11px"></div>
           <div id="protoTypeWrap" style="margin-top:8px"></div>
           <div id="protoBoardWrap" style="margin-top:8px"></div>
+          <details class="cfg-fold" id="protoSamplesFold" style="display:none;margin-top:8px">
+            <summary id="protoSamplesSummary">解码帧明细（最近 30 帧）</summary>
+            <div id="protoSamplesWrap"></div>
+          </details>
         </div>
 
         <div class="card">
@@ -2695,12 +2700,14 @@
 
   function loadProtoPrefs() {
     try {
-      var saved = JSON.parse(localStorage.getItem("cantest.protoMap") || "null");
+      var saved = JSON.parse(localStorage.getItem("cantest.protoMapV2") || "null");
       if (saved) {
         if (saved.type_start != null) $("pmTypeStart").value = saved.type_start;
         if (saved.type_end != null) $("pmTypeEnd").value = saved.type_end;
         if (saved.addr_start != null) $("pmAddrStart").value = saved.addr_start;
         if (saved.addr_end != null) $("pmAddrEnd").value = saved.addr_end;
+        if (saved.dst_start != null) $("pmDstStart").value = saved.dst_start;
+        if (saved.dst_end != null) $("pmDstEnd").value = saved.dst_end;
         if (saved.direction_mode) $("pmDirMode").value = saved.direction_mode;
         if (saved.dir_bit != null) $("pmDirBit").value = saved.dir_bit;
       }
@@ -2719,10 +2726,12 @@
       type_end: Number($("pmTypeEnd").value) || 0,
       addr_start: Number($("pmAddrStart").value) || 0,
       addr_end: Number($("pmAddrEnd").value) || 0,
+      dst_start: Number($("pmDstStart").value) || 0,
+      dst_end: Number($("pmDstEnd").value) || 0,
       direction_mode: $("pmDirMode").value || "auto",
-      dir_bit: Number($("pmDirBit").value) || 8
+      dir_bit: Number($("pmDirBit").value) || 28
     };
-    try { localStorage.setItem("cantest.protoMap", JSON.stringify(cfg)); } catch (e) {}
+    try { localStorage.setItem("cantest.protoMapV2", JSON.stringify(cfg)); } catch (e) {}
     return cfg;
   }
 
@@ -2774,6 +2783,13 @@
       diag.appendChild(el("div", null, "• " + line));
     });
 
+    // 优先级分布（CAN_DSP 1.09 Bit 28..27）
+    var pc = sum.priority_counts || {};
+    $("protoPrioBar").textContent = total
+      ? "优先级分布：P0出口 " + (pc[0] || 0) + " · P1错误 " + (pc[1] || 0) +
+        " · P2变化 " + (pc[2] || 0) + " · P3周期/版本 " + (pc[3] || 0)
+      : "";
+
     // 报文类型分布表
     var tw = $("protoTypeWrap");
     tw.innerHTML = "";
@@ -2781,10 +2797,10 @@
     if (types.length) {
       var tbl = el("table", "proto-table");
       var thead = document.createElement("thead");
-      thead.innerHTML = "<tr><th>报文类型</th><th>版本</th><th style='text-align:right'>帧数</th><th style='text-align:right'>周期ms</th></tr>";
+      thead.innerHTML = "<tr><th>报文类型</th><th>版本</th><th style='text-align:right'>帧数/变化</th><th style='text-align:right'>周期ms</th></tr>";
       tbl.appendChild(thead);
       var tb = document.createElement("tbody");
-      types.slice(0, 12).forEach(function (t) {
+      types.slice(0, 14).forEach(function (t) {
         var tr = document.createElement("tr");
         var tdName = el("td", null, t.type_name);
         tdName.title = "Type=" + t.frame_type + (t.sub_type != null ? " Sub=" + t.sub_type : "") + " (" + t.direction + ")";
@@ -2793,7 +2809,8 @@
         var vLabel = t.protocol_ver === "new" ? "新" : t.protocol_ver === "old" ? "老" : t.protocol_ver === "compat" ? "通用" : "未知";
         tdVer.appendChild(el("span", "ver-badge-sm " + t.protocol_ver, vLabel));
         tr.appendChild(tdVer);
-        tr.appendChild(el("td", "num mono", t.count + " (" + t.ratio_pct + "%)"));
+        var cntTxt = t.count + (t.change_events ? " (Δ" + t.change_events + ")" : "");
+        tr.appendChild(el("td", "num mono", cntTxt));
         tr.appendChild(el("td", "num mono", t.avg_period_ms != null ? String(t.avg_period_ms) : "—"));
         tb.appendChild(tr);
       });
@@ -2806,11 +2823,14 @@
     bw.innerHTML = "";
     var boards = data.boards || [];
     if (boards.length) {
-      bw.appendChild(el("div", "muted", "板卡统计（" + boards.length + " 块）"));
+      bw.appendChild(el("div", "muted", "插件/板卡统计（" + boards.length + " 块）"));
       boards.forEach(function (b) {
         var box = el("div", "board-item" + (b.mixed_protocol ? " mixed" : ""));
         var top = el("div", "board-item-top");
-        top.appendChild(el("b", "mono", "板卡 #" + b.board_addr + " · " + b.frames + " 帧"));
+        var title = "插件 #" + b.board_addr;
+        if (b.board_name) title += " [" + b.board_name + (b.board_version ? " " + b.board_version.split(" ")[0] : "") + "]";
+        title += " · " + b.frames + " 帧";
+        top.appendChild(el("b", "mono", title));
         var tags = el("span");
         (b.versions || []).forEach(function (v) {
           var lbl = v === "new" ? "新协议" : v === "old" ? "老协议" : "通用";
@@ -2826,6 +2846,41 @@
         box.appendChild(el("div", "muted", info));
         bw.appendChild(box);
       });
+    }
+
+    // 解码帧明细
+    var samples = data.samples || [];
+    var sfold = $("protoSamplesFold");
+    var swrap = $("protoSamplesWrap");
+    swrap.innerHTML = "";
+    if (samples.length) {
+      sfold.style.display = "block";
+      $("protoSamplesSummary").textContent = "解码帧明细（展示 " + samples.length + " 帧）";
+      samples.slice(0, 20).forEach(function (s) {
+        var item = el("div", "board-item" + (s.anomalies && s.anomalies.length ? " mixed" : ""));
+        var top = el("div", "board-item-top");
+        top.appendChild(el("span", "mono", s.id_hex + " · " + s.type_name));
+        var vLabel = s.protocol_ver === "new" ? "新" : s.protocol_ver === "old" ? "老" : "通用";
+        top.appendChild(el("span", "ver-badge-sm " + s.protocol_ver, vLabel));
+        item.appendChild(top);
+        var flds = s.fields || {};
+        var kvParts = [];
+        Object.keys(flds).forEach(function (k) {
+          var v = flds[k];
+          if (v === false || v === "" || (Array.isArray(v) && !v.length)) return;
+          kvParts.push(k + "=" + (Array.isArray(v) ? "[" + v.join(",") + "]" : String(v)));
+        });
+        if (kvParts.length) item.appendChild(el("div", "muted mono", kvParts.join(" · ")));
+        if (s.anomalies && s.anomalies.length) {
+          var aEl = el("div", null, "⚠ " + s.anomalies.join("；"));
+          aEl.style.color = "var(--err)";
+          aEl.style.marginTop = "2px";
+          item.appendChild(aEl);
+        }
+        swrap.appendChild(item);
+      });
+    } else {
+      sfold.style.display = "none";
     }
   }
 
