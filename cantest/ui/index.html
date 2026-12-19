@@ -64,6 +64,7 @@
     transition: border-color .15s, box-shadow .15s, background .15s;
   }
   input:hover, select:hover { border-color: var(--line3); }
+  select { height: 32px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   input:focus, select:focus {
     border-color: var(--accent);
     box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.16);
@@ -281,8 +282,10 @@
     display: flex; align-items: center; justify-content: space-between;
   }
   .field input, .field select { width: 100%; }
-  .row { display: flex; gap: 8px; align-items: center; }
+  .row { display: flex; gap: 8px; align-items: flex-end; }
   .row > * { flex: 1; min-width: 0; }
+  .row .field { margin-bottom: 0; }
+  .row.tight { align-items: center; }
   .row.tight > * { flex: none; }
   .row.tight > .grow { flex: 1; }
 
@@ -669,6 +672,46 @@
     background: var(--bg-elev); border: 1px solid var(--line2); color: var(--dim);
   }
   .prompt-pill:hover { border-color: var(--accent-bd); color: #bae6fd; background: var(--accent-bg); }
+
+  /* Dual-mode segmented switch & Rule/AI section headers */
+  .seg-switch {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+    padding: 3px; background: var(--bg-elev);
+    border: 1px solid var(--line2); border-radius: var(--radius-sm);
+    margin-bottom: 10px;
+  }
+  .seg-switch button {
+    padding: 6px 8px; font-size: 12px; font-weight: 600;
+    background: transparent; border: 1px solid transparent; color: var(--dim);
+  }
+  .seg-switch button:hover { color: var(--text); background: var(--panel); }
+  .seg-switch button.active {
+    background: var(--accent-bg); border-color: var(--accent-bd); color: #e0f2fe;
+  }
+  .section-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 11px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase;
+    color: var(--accent); padding: 2px 2px 0;
+  }
+  .section-bar.ai { color: #c084fc; margin-top: 2px; }
+  .cap-banner {
+    display: none; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 10px; margin-top: 8px; border-radius: var(--radius-sm);
+    background: rgba(244, 63, 94, 0.12); border: 1px solid rgba(244, 63, 94, 0.35);
+    color: #fda4af; font-size: 12px; font-family: var(--mono);
+  }
+  .cap-banner.active { display: flex; }
+  .cap-banner .pulse {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--err);
+    animation: pulse-red 1.2s infinite; display: inline-block; margin-right: 6px;
+  }
+  .ai-locked-note {
+    display: none; padding: 10px 12px; border-radius: var(--radius-sm);
+    background: rgba(148, 163, 184, 0.08); border: 1px dashed var(--line3);
+    color: var(--dim); font-size: 12px; line-height: 1.6;
+  }
+  .ai-locked-note.show { display: block; }
+  .card.ai-disabled { opacity: .72; }
 
   /* ---------- Footer ---------- */
   footer {
@@ -1106,47 +1149,89 @@
 
       <!-- 按照私有协议分析 -->
       <div class="tabbody" id="tab-protocol" hidden>
+        <!-- 上半部分：基于规则的协议分析 -->
+        <div class="section-bar">
+          <span>一、基于规则的协议分析</span>
+          <span class="card-tag ui">默认自动 · 新老混发</span>
+        </div>
+
         <div class="card">
-          <div class="card-h">
-            <span>按照私有协议分析</span>
-            <span class="card-tag ui">新老协议兼容</span>
+          <div class="seg-switch" role="tablist">
+            <button type="button" id="btnModeRecord" class="active">录波分析（规则+AI）</button>
+            <button type="button" id="btnModeRealtime">实时分析（仅自动规则）</button>
           </div>
-          <div class="row" style="margin-bottom:8px">
-            <div class="field">
-              <span>数据源</span>
-              <select id="protoSource">
-                <option value="bus">当前会话缓冲</option>
-                <option value="screen">当前窗口帧</option>
-                <option value="file">指定录波文件</option>
-              </select>
-            </div>
+
+          <div class="row" style="margin-bottom:9px">
             <div class="field">
               <span>协议总线</span>
               <select id="protoBusMode">
-                <option value="dspcan">DSPCAN（新+老）</option>
-                <option value="cpucan">CPUCAN（新+老 SOE）</option>
-                <option value="auto">自动识别</option>
+                <option value="auto" selected>自动识别（新老混发）</option>
+                <option value="dspcan">强制 DSPCAN</option>
+                <option value="cpucan">强制 CPUCAN</option>
+              </select>
+            </div>
+            <div class="field">
+              <span>并发档位</span>
+              <select id="perfPreset">
+                <option value="balanced" selected>100 FPS 流畅</option>
+                <option value="high">高并发 500+ FPS</option>
+                <option value="instant">低延迟（低帧率）</option>
               </select>
             </div>
           </div>
-          <div class="field" id="protoFileRow" style="display:none;margin-bottom:8px">
-            <span>分析文件路径</span>
-            <div class="input-with-btn">
-              <input id="protoFilePath" class="mono" placeholder="选择 .jsonl / .csv / .asc / .blf">
-              <button type="button" class="sm" id="btnPickProtoFile">选择文件</button>
+
+          <!-- 模式一：录波分析 -->
+          <div id="protoRecordControls">
+            <div class="actions">
+              <button class="primary" id="btnProtoCapStart" style="flex:1">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="currentColor" stroke="none"/></svg>
+                开始录波分析
+              </button>
+              <button class="danger" id="btnProtoCapStop" style="flex:1" disabled>
+                结束并自动分析
+              </button>
+            </div>
+            <div class="cap-banner" id="protoCapBanner">
+              <span><i class="pulse"></i>正在采集分析段…</span>
+              <span id="protoCapStat">0 帧 · 0s</span>
+            </div>
+
+            <details class="cfg-fold">
+              <summary>或分析已有本地录波文件</summary>
+              <div class="input-with-btn">
+                <input id="protoFilePath" class="mono" placeholder="选择 .jsonl / .csv / .asc / .blf">
+                <button type="button" class="sm" id="btnPickProtoFile">选择文件</button>
+                <button type="button" class="primary sm" id="btnProtoAnalyzeFile">分析</button>
+              </div>
+            </details>
+          </div>
+
+          <!-- 模式二：实时分析 -->
+          <div id="protoRealtimeControls" style="display:none">
+            <div class="actions">
+              <span class="stream-pill live" style="flex:1;max-width:none;justify-content:center">
+                <span class="sdot"></span>
+                <span id="protoRtStatus">实时分析已开启 · 伴随左侧抓包全量解析</span>
+              </span>
+              <button class="sm" id="btnProtoRtReset">清零统计</button>
             </div>
           </div>
 
           <details class="cfg-fold">
-            <summary>CAN_DSP 1.09 29位 ID 位段映射（已按协议固化，可微调）</summary>
+            <summary>高并发 / 防卡顿与 CAN_DSP 1.09 位段设置</summary>
+            <div class="row" style="margin-bottom:8px">
+              <div class="field"><span>帧表刷新 ms</span><input id="perfFlushMs" class="mono" value="120"></div>
+              <div class="field"><span>协议刷新 ms</span><input id="perfProtoMs" class="mono" value="300"></div>
+              <div class="field"><span>屏幕上限行</span><input id="perfMaxRows" class="mono" value="600"></div>
+            </div>
             <div class="muted mono" style="margin-bottom:6px;font-size:10.5px">
-              Bit28..27 优先级 · Bit26..24 板卡类型 · Bit23..16 源地址 · Bit15..8 目的地址 · Bit7..4 帧类型 · Bit3..0 循环序号
+              1.09 29位ID：Bit28..27优先级 · 26..24板型 · 23..16源 · 15..8目的 · 7..4类型 · 3..0序号
             </div>
             <div class="row" style="margin-bottom:6px">
               <div class="field"><span>帧类型 (bit)</span><div class="row"><input id="pmTypeStart" class="mono" value="4"><input id="pmTypeEnd" class="mono" value="7"></div></div>
               <div class="field"><span>源地址 (bit)</span><div class="row"><input id="pmAddrStart" class="mono" value="16"><input id="pmAddrEnd" class="mono" value="23"></div></div>
             </div>
-            <div class="row" style="margin-bottom:6px">
+            <div class="row">
               <div class="field"><span>目的地址 (bit)</span><div class="row"><input id="pmDstStart" class="mono" value="8"><input id="pmDstEnd" class="mono" value="15"></div></div>
               <div class="field">
                 <span>上下行判定</span>
@@ -1160,18 +1245,11 @@
             </div>
             <input id="pmDirBit" type="hidden" value="28">
           </details>
-
-          <div class="actions" style="margin-top:10px">
-            <button class="primary" id="btnProtoAnalyze" style="flex:1">
-              <svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 9l-5 5-4-4-3 3"/></svg>
-              开始协议统计与分析
-            </button>
-          </div>
         </div>
 
         <div class="card" id="protoResultCard">
           <div class="card-h">
-            <span>协议统计与诊断结果</span>
+            <span>规则统计与诊断结果</span>
             <span class="card-tag mono" id="protoSourceTag">待分析</span>
           </div>
           <div class="proto-kpis">
@@ -1185,46 +1263,54 @@
             <div class="seg-old" id="vbOld" style="width:0%"></div>
             <div class="seg-compat" id="vbCompat" style="width:0%"></div>
           </div>
-          <div id="protoDiag" class="help-note" style="margin-top:0">点击上方「开始协议统计与分析」，自动按 CAN_DSP 1.09（29位扩展 ID）与 V0.10 新协议解析报文并统计各板卡状态。</div>
+          <div id="protoDiag" class="help-note" style="margin-top:0">录波分析模式：点击「开始录波分析」采集一段报文，点击「结束并自动分析」后自动输出规则统计并开放下方 AI 分析。</div>
           <div id="protoPrioBar" class="muted mono" style="margin-top:6px;font-size:11px"></div>
           <div id="protoTypeWrap" style="margin-top:8px"></div>
           <div id="protoBoardWrap" style="margin-top:8px"></div>
           <details class="cfg-fold" id="protoSamplesFold" style="display:none;margin-top:8px">
-            <summary id="protoSamplesSummary">解码帧明细（最近 30 帧）</summary>
+            <summary id="protoSamplesSummary">解码帧明细（最近 20 帧）</summary>
             <div id="protoSamplesWrap"></div>
           </details>
         </div>
 
-        <div class="card">
-          <div class="card-h">
-            <span>独立 AI 深度分析</span>
-            <span class="card-tag" id="aiModeBadge">独立模块</span>
-          </div>
-          <div class="prompt-pills">
-            <button type="button" class="prompt-pill" data-p="请排查当前总线中新老协议并存是否发生同板混发或协商冲突，并给出处理建议。">排查新老协议冲突</button>
-            <button type="button" class="prompt-pill" data-p="请重点检查新开出校验码、SOE和校验、错误帧及跳闸出口报警等异常。">检查校验与异常</button>
-            <button type="button" class="prompt-pill" data-p="请汇总各 IO 板卡的活跃开入/开出通道、周期稳定性并生成简明测试结论。">生成测试结论</button>
-          </div>
-          <textarea class="ai-input" id="aiPrompt" placeholder="输入你想让 AI 分析的问题（将自动附带本次私有协议统计与解码数据）...">请基于 NSD500V/NSD500M 智能 IO 板新老兼容协议，对本次统计结果进行诊断，重点指出新老协议兼容状态、校验异常与板卡通信问题。</textarea>
+        <!-- 下半部分：基于 AI 的深度分析 -->
+        <div class="section-bar ai">
+          <span>二、基于 AI 的深度分析</span>
+          <span class="card-tag" id="aiModeBadge">独立接入</span>
+        </div>
 
-          <details class="cfg-fold">
-            <summary>AI 接口配置（支持 OpenAI / DeepSeek / 通义 / 本地 Ollama）</summary>
-            <div class="field">
-              <span>Chat Completions URL（留空使用服务端环境变量或离线规则）</span>
-              <input id="aiUrl" class="mono" placeholder="https://api.openai.com/v1/chat/completions">
-            </div>
-            <div class="row">
-              <div class="field"><span>模型名称</span><input id="aiModel" class="mono" placeholder="gpt-4o-mini / deepseek-chat"></div>
-              <div class="field"><span>API Key</span><input id="aiKey" type="password" class="mono" placeholder="sk-..."></div>
-            </div>
-          </details>
-
-          <div class="actions" style="margin-top:9px">
-            <button class="primary sm" id="btnAiRun" style="flex:1">调用 AI 分析</button>
-            <button class="sm" id="btnAiOffline">离线规则诊断</button>
-            <button class="sm" id="btnAiCopy" title="复制本次统计 JSON 供外部 AI 粘贴使用">复制数据</button>
+        <div class="card" id="protoAiCard">
+          <div class="ai-locked-note" id="aiLockedNote">
+            当前为<b>实时分析模式</b>：伴随高频抓包仅执行零延迟「基于规则的自动分析」。如需调用 AI 深度诊断，请切换至上方的<b>「录波分析」</b>模式。
           </div>
-          <div class="ai-output" id="aiOutput"></div>
+
+          <div id="aiWorkArea">
+            <div class="prompt-pills">
+              <button type="button" class="prompt-pill" data-p="请排查当前总线中新老协议并存是否发生同板混发或协商冲突，并给出处理建议。">排查新老协议冲突</button>
+              <button type="button" class="prompt-pill" data-p="请重点检查新开出校验码、SOE和校验、MCU告警、错误帧及跳闸出口报警等异常。">检查校验与异常</button>
+              <button type="button" class="prompt-pill" data-p="请汇总各插件板卡的活跃开入/开出通道、周期稳定性并生成简明测试结论。">生成测试结论</button>
+            </div>
+            <textarea class="ai-input" id="aiPrompt" placeholder="输入你想让 AI 分析的问题（将自动附带本次录波分析的统计与解码结果）...">请基于 NSD500V/NSD500M 智能 IO 板新老兼容协议，对本次录波统计结果进行诊断，重点指出新老协议兼容状态、校验异常与板卡通信问题。</textarea>
+
+            <details class="cfg-fold">
+              <summary>AI 接口配置（支持 OpenAI / DeepSeek / 通义 / 本地 Ollama）</summary>
+              <div class="field">
+                <span>Chat Completions URL（留空使用服务端环境变量或离线规则）</span>
+                <input id="aiUrl" class="mono" placeholder="https://api.openai.com/v1/chat/completions">
+              </div>
+              <div class="row">
+                <div class="field"><span>模型名称</span><input id="aiModel" class="mono" placeholder="gpt-4o-mini / deepseek-chat"></div>
+                <div class="field"><span>API Key</span><input id="aiKey" type="password" class="mono" placeholder="sk-..."></div>
+              </div>
+            </details>
+
+            <div class="actions" style="margin-top:9px">
+              <button class="primary sm" id="btnAiRun" style="flex:1">调用 AI 分析</button>
+              <button class="sm" id="btnAiOffline">离线规则诊断</button>
+              <button class="sm" id="btnAiCopy" title="复制本次统计 JSON 供外部 AI 粘贴使用">复制数据</button>
+            </div>
+            <div class="ai-output" id="aiOutput"></div>
+          </div>
         </div>
       </div>
 
@@ -1915,6 +2001,8 @@
     for (var i = 0; i < batch.length; i++) {
       var f = batch[i];
       pushRaw(f);
+      // 同步喂给私有协议分析器（录波采集段 / 实时分析模式）
+      onProtocolFrame(f);
       if (!bitMatch(f) || !classMatch(f)) { S.hidden++; continue; }
       frag.appendChild(buildRow(f));
       appended++;
@@ -2272,7 +2360,14 @@
     status("轮询到 " + frames.length + " 帧（消费式读取，游标已前移）", "ok");
   });
 
-  setInterval(flushRows, FLUSH_MS);
+  var flushTimer = null;
+  function restartFlushTimer() {
+    if (flushTimer) clearInterval(flushTimer);
+    flushTimer = setInterval(function () {
+      if (S.pending.length) requestAnimationFrame(flushRows);
+    }, FLUSH_MS);
+  }
+  restartFlushTimer();
 
   // ---------------------------------------------------------------- 统计
   async function pollStats() {
@@ -2695,11 +2790,76 @@
     if (chosen) $("protoFilePath").value = chosen;
   });
 
-  // ---------------------------------------------------------------- 按照私有协议分析 & 独立 AI 模块
+  // ---------------------------------------------------------------- 按照私有协议分析（双模式 + 高并发防卡顿 + 独立 AI）
   S.lastProtoAnalysis = null;
+  S.protoMode = "record";  // "record" (录波分析: 规则+AI) | "realtime" (实时分析: 仅自动规则)
+  S.protoCap = { active: false, startedAt: 0, sinceTs: null, frames: [], timer: null };
+  S.protoLive = null;
+  S.protoLiveDirty = false;
+  var PROTO_RENDER_MS = 300;
+  var protoRenderTimer = null;
+
+  function makeLiveState() {
+    return {
+      total: 0,
+      firstTs: null,
+      lastTs: null,
+      verCounts: { new: 0, old: 0, compat: 0, unknown: 0 },
+      prioCounts: { 0: 0, 1: 0, 2: 0, 3: 0 },
+      typeMap: new Map(),
+      boardMap: new Map(),
+      seqTracker: new Map(),
+      anomalies: [],
+      samples: []
+    };
+  }
+  S.protoLive = makeLiveState();
+
+  function applyPerfSettings(save) {
+    var fMs = Math.max(40, Math.min(2000, Number($("perfFlushMs").value) || 120));
+    var pMs = Math.max(100, Math.min(3000, Number($("perfProtoMs").value) || 300));
+    var mRows = Math.max(100, Math.min(3000, Number($("perfMaxRows").value) || 600));
+    FLUSH_MS = fMs;
+    PROTO_RENDER_MS = pMs;
+    MAX_ROWS = mRows;
+    restartFlushTimer();
+    restartProtoRenderTimer();
+    if (save) {
+      try {
+        localStorage.setItem("cantest.perf", JSON.stringify({
+          preset: $("perfPreset").value,
+          flushMs: fMs, protoMs: pMs, maxRows: mRows
+        }));
+      } catch (e) {}
+    }
+  }
+
+  $("perfPreset").onchange = function () {
+    var v = this.value;
+    if (v === "balanced") {
+      $("perfFlushMs").value = 120; $("perfProtoMs").value = 300; $("perfMaxRows").value = 600;
+    } else if (v === "high") {
+      $("perfFlushMs").value = 250; $("perfProtoMs").value = 500; $("perfMaxRows").value = 350;
+    } else {
+      $("perfFlushMs").value = 60; $("perfProtoMs").value = 150; $("perfMaxRows").value = 800;
+    }
+    applyPerfSettings(true);
+    status("已切换性能档位：帧表 " + FLUSH_MS + "ms / 协议 " + PROTO_RENDER_MS + "ms / 上限 " + MAX_ROWS + " 行", "ok");
+  };
+  ["perfFlushMs", "perfProtoMs", "perfMaxRows"].forEach(function (id) {
+    $(id).onchange = function () { applyPerfSettings(true); };
+  });
 
   function loadProtoPrefs() {
     try {
+      var perf = JSON.parse(localStorage.getItem("cantest.perf") || "null");
+      if (perf) {
+        if (perf.preset) $("perfPreset").value = perf.preset;
+        if (perf.flushMs) $("perfFlushMs").value = perf.flushMs;
+        if (perf.protoMs) $("perfProtoMs").value = perf.protoMs;
+        if (perf.maxRows) $("perfMaxRows").value = perf.maxRows;
+        applyPerfSettings(false);
+      }
       var saved = JSON.parse(localStorage.getItem("cantest.protoMapV2") || "null");
       if (saved) {
         if (saved.type_start != null) $("pmTypeStart").value = saved.type_start;
@@ -2745,16 +2905,360 @@
     return cfg;
   }
 
-  $("protoSource").onchange = function () {
-    $("protoFileRow").style.display = this.value === "file" ? "flex" : "none";
+  function setProtoMode(mode) {
+    S.protoMode = mode;
+    var isRt = mode === "realtime";
+    $("btnModeRecord").classList.toggle("active", !isRt);
+    $("btnModeRealtime").classList.toggle("active", isRt);
+    $("protoRecordControls").style.display = isRt ? "none" : "block";
+    $("protoRealtimeControls").style.display = isRt ? "block" : "none";
+
+    // 下半部分 AI 分析仅在录波分析模式启用，实时模式禁用防卡顿/防误调用
+    $("aiLockedNote").classList.toggle("show", isRt);
+    $("aiWorkArea").style.display = isRt ? "none" : "block";
+    $("protoAiCard").classList.toggle("ai-disabled", isRt);
+    if (isRt) {
+      $("aiModeBadge").textContent = "实时模式已锁定";
+      if (S.protoCap.active) stopProtoCapture(false);
+      renderLiveProtoSnapshot();
+    } else {
+      $("aiModeBadge").textContent = "独立接入";
+      if (S.lastProtoAnalysis) {
+        renderProtoResult(S.lastProtoAnalysis, false);
+      } else {
+        $("protoSourceTag").textContent = "待分析";
+        $("protoDiag").textContent = "录波分析模式：点击「开始录波分析」采集一段报文，点击「结束并自动分析」后自动输出规则统计并开放下方 AI 分析。";
+      }
+    }
+  }
+
+  $("btnModeRecord").onclick = function () { setProtoMode("record"); };
+  $("btnModeRealtime").onclick = function () { setProtoMode("realtime"); };
+
+  // 零延迟前端增量解码（供 100~500+ FPS 实时分析模式使用，不发起 HTTP 请求）
+  function extractBitsJS(val, s, e) {
+    if (s < 0 || e < s) return 0;
+    return Math.floor(val / Math.pow(2, s)) % Math.pow(2, e - s + 1);
+  }
+
+  function activeBitsJS(bytes, startByte, count, base) {
+    var out = [];
+    for (var i = 0; i < count; i++) {
+      var bi = startByte + ((i / 8) | 0);
+      if (bi >= bytes.length) break;
+      if ((bytes[bi] >> (i % 8)) & 1) out.push(base + i);
+    }
+    return out;
+  }
+
+  function decodeLiveFrame(f) {
+    var canId = Number(f.id) || 0;
+    var bytes = f.data_bytes || [];
+    var dlc = bytes.length;
+    var isRx = f.is_rx !== false;
+    var isErr = !!f.is_error_frame;
+    var mode = $("protoBusMode").value || "auto";
+
+    var isCpu = mode === "cpucan" || (mode === "auto" && (dlc > 8 || (dlc >= 8 && bytes[2] === 26 && [0,1,2,3,7,8].indexOf(bytes[3]) >= 0)));
+    if (isCpu && dlc >= 4) {
+      var src = bytes[1], ft = bytes[2], sub = bytes[3];
+      var ver = "compat", tname = "CPUCAN Type=" + ft + " Sub=" + sub;
+      var anoms = isErr ? ["CAN 总线错误帧"] : [];
+      if (ft === 26) {
+        if (sub === 2 || sub === 3) { ver = "old"; tname = "SOE (IO 老协议)"; }
+        else if (sub === 7 || sub === 8) {
+          ver = "new"; tname = "新 SOE (IO 新协议)";
+          if (dlc >= 13) {
+            var sum = 0;
+            for (var k = 8; k < dlc - 1; k++) sum = (sum + bytes[k]) & 0xFF;
+            if (sum !== bytes[dlc - 1]) anoms.push("新 SOE 和校验失败");
+          }
+        } else if (sub === 0 || sub === 1) { tname = "SOE (GOOSE)"; }
+      } else if (ft === 1 && sub === 1) {
+        tname = "初始化复位及应答";
+        ver = (dlc >= 11 && bytes[10] === 3) ? "new" : "old";
+      }
+      return { busType: "CPUCAN", dir: isRx ? "uplink" : "downlink", ftype: ft, sub: sub, typeName: tname, ver: ver, addr: src, prio: 0, seq: 0, di: [], doList: [], name: null, bver: null, anoms: anoms };
+    }
+
+    var cfg = readIdMap();
+    var ftype = extractBitsJS(canId, cfg.type_start, cfg.type_end);
+    var srcAddr = extractBitsJS(canId, cfg.addr_start, cfg.addr_end);
+    var dstAddr = extractBitsJS(canId, cfg.dst_start, cfg.dst_end);
+    var prio = extractBitsJS(canId, 27, 28);
+    var cseq = extractBitsJS(canId, 0, 3);
+    var dir = isRx ? "uplink" : "downlink";
+    if (ftype === 3 || ftype === 4 || ftype === 15) dir = "downlink";
+    else if ([1,2,5,9,11,13,14].indexOf(ftype) >= 0) dir = "uplink";
+    else if (ftype === 10) dir = (prio === 0 || !isRx) ? "downlink" : "uplink";
+    var addr = dir === "uplink" ? srcAddr : (dstAddr || srcAddr);
+
+    var ver2 = "compat", tname2 = "DSPCAN 帧类型 " + ftype, sub2 = null;
+    var di = [], doList = [], bname = null, bver = null, anoms2 = isErr ? ["CAN 总线错误帧"] : [];
+
+    if (ftype === 0 && dlc >= 1) {
+      sub2 = bytes[0];
+      if (sub2 === 0) tname2 = "IO 板上电报文";
+      else if (sub2 === 1) tname2 = "IO 板复位报文";
+      else if (sub2 === 2) { tname2 = "IO 板对时应答"; ver2 = (dlc >= 2 && ((bytes[1] >> 5) & 3) !== 0) ? "new" : "old"; }
+      else if (sub2 === 3) tname2 = "DSP 闰秒信息报文";
+    } else if (ftype === 1) {
+      ver2 = "old"; tname2 = "IO 板上送开入报文（老协议）";
+      if (dlc >= 8) {
+        di = activeBitsJS(bytes, 1, 24, 1);
+        if (bytes[4] & 1) di.push(25);
+        if ((bytes[0] >> 2) & 1) anoms2.push("跳闸出口报警置位");
+        if ((bytes[5] >> 7) & 1) anoms2.push("品质异常监视位置位");
+      }
+    } else if (ftype === 2) {
+      tname2 = "GOOSE 板上送开入报文";
+      if (dlc >= 1 && ((bytes[0] >> 2) & 1)) anoms2.push("GOOSE 总告警置位");
+    } else if (ftype === 3) {
+      ver2 = "old"; tname2 = "DSP→IO 开出报文（老协议）";
+      if (dlc >= 8) doList = activeBitsJS(bytes, 0, 31, 0);
+    } else if (ftype === 4) {
+      tname2 = "DSP→GOOSE 开出报文";
+    } else if (ftype === 5) {
+      tname2 = "板件错误信息报文";
+      anoms2.push("板件上报错误信息");
+    } else if (ftype === 6) {
+      if (dlc === 0) tname2 = "IO 板启动探测报文";
+      else if (dlc >= 8 && bytes[5] === 0 && bytes[0] >= 32 && bytes[0] <= 126) {
+        tname2 = "IO 板件名称与版本信息";
+        bname = String.fromCharCode.apply(null, bytes.slice(0, 5)).replace(/\0+$/, "");
+        var vn = bytes[6] | (bytes[7] << 8);
+        bver = "v" + (vn >> 8) + "." + String(vn & 0xFF).padStart(2, "0");
+      } else if (bytes[0] === 1) {
+        sub2 = 1; tname2 = "对时模式配置报文";
+        ver2 = (dlc >= 4 && (bytes[2] & 3) !== 0) ? "new" : "old";
+      } else if (bytes[0] === 2) { sub2 = 2; tname2 = "直流采样/AI 通道模式配置"; }
+    } else if (ftype === 7) {
+      sub2 = dlc >= 1 ? bytes[0] : null;
+      tname2 = "光强/模拟量报文 (Sub " + sub2 + ")";
+    } else if (ftype === 8) { tname2 = "非智能板配置信息"; }
+    else if (ftype === 9) { tname2 = "非智能板采集内容"; }
+    else if (ftype === 10) {
+      if (dir === "downlink") {
+        ver2 = "new"; tname2 = "DSP→IO 开出报文（新协议）";
+        if (dlc >= 8) {
+          doList = activeBitsJS(bytes, 0, 24, 0);
+          var pos = bytes[7] & 0x0F, neg = (bytes[7] >> 4) & 0x0F;
+          if (neg !== ((~pos) & 0x0F)) anoms2.push("新协议开出校验正反码不匹配");
+        }
+      } else { tname2 = "IO 板程序时间与 CRC"; }
+    } else if (ftype === 11) { tname2 = "GOOSE 控制块信息"; }
+    else if (ftype === 12) { tname2 = "GOOSE 温湿度信息"; }
+    else if (ftype === 13) { tname2 = "SV 控制块内容"; }
+    else if (ftype === 14) {
+      ver2 = "new"; tname2 = "IO 板上送开入报文（新协议）";
+      if (dlc >= 8) {
+        di = activeBitsJS(bytes, 1, 40, 1);
+        for (var j = 0; j < 5; j++) if ((bytes[6] >> j) & 1) di.push(41 + j);
+        if ((bytes[0] >> 2) & 1) anoms2.push("新协议开入跳闸出口报警置位");
+      }
+    } else if (ftype === 15) { tname2 = "单板测试报文"; }
+
+    return { busType: "DSPCAN", dir: dir, ftype: ftype, sub: sub2, typeName: tname2, ver: ver2, addr: addr, prio: prio, seq: cseq, di: di, doList: doList, name: bname, bver: bver, anoms: anoms2 };
+  }
+
+  function feedLiveProto(f) {
+    var st = S.protoLive;
+    var dec = decodeLiveFrame(f);
+    var ts = Number(f.timestamp) || (Date.now() / 1000);
+    st.total += 1;
+    if (st.firstTs === null || ts < st.firstTs) st.firstTs = ts;
+    if (st.lastTs === null || ts > st.lastTs) st.lastTs = ts;
+    st.verCounts[dec.ver] = (st.verCounts[dec.ver] || 0) + 1;
+    st.prioCounts[dec.prio] = (st.prioCounts[dec.prio] || 0) + 1;
+
+    var tk = dec.busType + "|" + dec.ftype + "|" + dec.sub + "|" + dec.typeName;
+    var te = st.typeMap.get(tk);
+    if (!te) {
+      te = { bus_type: dec.busType, frame_type: dec.ftype, sub_type: dec.sub, type_name: dec.typeName, protocol_ver: dec.ver, direction: dec.dir, count: 0, change_events: 0, lastTs: null, dtSum: 0, dtCnt: 0 };
+      st.typeMap.set(tk, te);
+    }
+    te.count += 1;
+    if (te.lastTs !== null) {
+      var dt = (ts - te.lastTs) * 1000;
+      if (dt > 0 && dt < 60000) { te.dtSum += dt; te.dtCnt += 1; }
+    }
+    te.lastTs = ts;
+
+    var sk = dec.addr + "|" + dec.ftype;
+    if (st.seqTracker.has(sk) && st.seqTracker.get(sk) !== dec.seq) te.change_events += 1;
+    st.seqTracker.set(sk, dec.seq);
+
+    var be = st.boardMap.get(dec.addr);
+    if (!be) {
+      be = { board_addr: dec.addr, board_name: null, board_version: null, frames: 0, versions: new Set(), di: new Set(), doSet: new Set(), anomalies: 0 };
+      st.boardMap.set(dec.addr, be);
+    }
+    be.frames += 1;
+    if (dec.ver === "new" || dec.ver === "old") be.versions.add(dec.ver);
+    if (dec.name) be.board_name = dec.name;
+    if (dec.bver) be.board_version = dec.bver;
+    dec.di.forEach(function (x) { be.di.add(x); });
+    dec.doList.forEach(function (x) { be.doSet.add(x); });
+    if (dec.anoms.length) {
+      be.anomalies += dec.anoms.length;
+      if (st.anomalies.length < 50) {
+        st.anomalies.push({ timestamp: ts, id_hex: f.id_hex || ("0x" + Number(f.id).toString(16).toUpperCase()), board_addr: dec.addr, type_name: dec.typeName, issues: dec.anoms });
+      }
+    }
+    st.samples.push({
+      id_hex: f.id_hex || ("0x" + Number(f.id).toString(16).toUpperCase()),
+      type_name: dec.typeName, protocol_ver: dec.ver,
+      fields: { "插件": dec.addr, "优先级": "P" + dec.prio, "序号": dec.seq, "开入": dec.di, "开出": dec.doList },
+      anomalies: dec.anoms
+    });
+    if (st.samples.length > 20) st.samples.shift();
+    S.protoLiveDirty = true;
+  }
+
+  function renderLiveProtoSnapshot() {
+    var st = S.protoLive;
+    var types = [];
+    st.typeMap.forEach(function (te) {
+      types.push({
+        bus_type: te.bus_type, frame_type: te.frame_type, sub_type: te.sub_type,
+        type_name: te.type_name, protocol_ver: te.protocol_ver, direction: te.direction,
+        count: te.count, change_events: te.change_events,
+        ratio_pct: st.total ? Math.round((te.count / st.total) * 1000) / 10 : 0,
+        avg_period_ms: te.dtCnt ? Math.round((te.dtSum / te.dtCnt) * 100) / 100 : null
+      });
+    });
+    types.sort(function (a, b) { return b.count - a.count; });
+
+    var boards = [], mixed = [];
+    st.boardMap.forEach(function (be) {
+      var vers = Array.from(be.versions).sort();
+      var isMix = vers.indexOf("new") >= 0 && vers.indexOf("old") >= 0;
+      if (isMix) mixed.push(be.board_addr);
+      boards.push({
+        board_addr: be.board_addr, board_name: be.board_name, board_version: be.board_version,
+        frames: be.frames, versions: vers.length ? vers : ["compat"], mixed_protocol: isMix,
+        capabilities: [], active_di_count: be.di.size, active_do_count: be.doSet.size, anomalies: be.anomalies
+      });
+    });
+    boards.sort(function (a, b) { return a.board_addr - b.board_addr; });
+
+    var diags = [];
+    if (!st.total) diags.push("实时分析已就绪，打开通道抓包后将自动全量统计（仅基于规则）。");
+    else {
+      if (st.verCounts.new > 0 && st.verCounts.old > 0) diags.push("实时检测到新老协议混合运行：新 " + st.verCounts.new + " / 老 " + st.verCounts.old + " 帧。");
+      if (mixed.length) diags.push("注意：插件 " + JSON.stringify(mixed) + " 同时出现新老协议报文！");
+      if (st.anomalies.length) diags.push("实时检出 " + st.anomalies.length + " 条异常/校验告警。");
+      else diags.push("实时运行正常，未检出校验码错误或告警。");
+    }
+
+    var dur = (st.firstTs && st.lastTs && st.lastTs >= st.firstTs) ? Math.round((st.lastTs - st.firstTs) * 1000) / 1000 : 0;
+    renderProtoResult({
+      summary: {
+        total_frames: st.total, duration_s: dur, bus_mode: "实时自动",
+        protocol_counts: st.verCounts, priority_counts: st.prioCounts,
+        board_count: boards.length, mixed_boards: mixed, anomaly_count: st.anomalies.length
+      },
+      message_types: types, boards: boards, anomalies: st.anomalies,
+      diagnostics: diags, samples: st.samples.slice().reverse()
+    }, true);
+  }
+
+  function restartProtoRenderTimer() {
+    if (protoRenderTimer) clearInterval(protoRenderTimer);
+    protoRenderTimer = setInterval(function () {
+      if (S.protoMode === "realtime" && S.protoLiveDirty && !$("tab-protocol").hidden) {
+        S.protoLiveDirty = false;
+        requestAnimationFrame(renderLiveProtoSnapshot);
+      }
+    }, PROTO_RENDER_MS);
+  }
+  restartProtoRenderTimer();
+
+  function onProtocolFrame(f) {
+    if (S.protoMode === "realtime") {
+      feedLiveProto(f);
+    } else if (S.protoCap.active) {
+      if (S.protoCap.frames.length < 100000) S.protoCap.frames.push(f);
+    }
+  }
+
+  $("btnProtoRtReset").onclick = function () {
+    S.protoLive = makeLiveState();
+    S.protoLiveDirty = false;
+    renderLiveProtoSnapshot();
+    status("实时协议统计已清零");
   };
+
+  // 模式一：录波分析（开始 -> 结束自动分析）
+  $("btnProtoCapStart").onclick = function () {
+    if (!S.busId) return status("请先在左侧打开通道再开始录波分析", "err");
+    S.protoCap.active = true;
+    S.protoCap.startedAt = Date.now();
+    S.protoCap.sinceTs = Date.now() / 1000;
+    S.protoCap.frames = [];
+    $("btnProtoCapStart").disabled = true;
+    $("btnProtoCapStop").disabled = false;
+    $("protoCapBanner").classList.add("active");
+    $("protoCapStat").textContent = "0 帧 · 0s";
+    if (S.protoCap.timer) clearInterval(S.protoCap.timer);
+    S.protoCap.timer = setInterval(function () {
+      var sec = Math.max(0, Math.round((Date.now() - S.protoCap.startedAt) / 1000));
+      $("protoCapStat").textContent = S.protoCap.frames.length + " 帧 · " + sec + "s";
+    }, 300);
+    status("已开始录波分析采集，点击「结束并自动分析」生成报告", "ok");
+  };
+
+  async function stopProtoCapture(runAnalyze) {
+    if (!S.protoCap.active) return;
+    S.protoCap.active = false;
+    if (S.protoCap.timer) { clearInterval(S.protoCap.timer); S.protoCap.timer = null; }
+    $("btnProtoCapStart").disabled = false;
+    $("btnProtoCapStop").disabled = true;
+    $("protoCapBanner").classList.remove("active");
+    if (!runAnalyze) return;
+
+    var frames = S.protoCap.frames.slice();
+    var body = {
+      bus_mode: $("protoBusMode").value || "auto",
+      id_map: readIdMap(),
+      limit: 50000
+    };
+    if (frames.length) {
+      body.frames = frames;
+    } else if (S.busId) {
+      body.bus_id = S.busId;
+      body.since = S.protoCap.sinceTs;
+      body.until = Date.now() / 1000;
+    } else {
+      return status("本次采集期间未收到任何 CAN 帧", "err");
+    }
+    status("采集结束，正在自动执行私有协议规则分析…");
+    var r = await api("/protocol/analyze", { method: "POST", body: body });
+    renderProtoResult(r.data, false);
+    status("录波分析完成：共 " + r.data.summary.total_frames + " 帧（下方已就绪，可调用 AI 分析）", "ok");
+  }
+
+  $("btnProtoCapStop").onclick = guarded(function () { return stopProtoCapture(true); });
+
+  $("btnProtoAnalyzeFile").onclick = guarded(async function () {
+    var fp = $("protoFilePath").value.trim() || $("rpPath").value.trim();
+    if (!fp) return status("请先点击「选择文件」挑选录波文件", "err");
+    $("protoFilePath").value = fp;
+    status("正在分析录波文件…");
+    var r = await api("/protocol/analyze", {
+      method: "POST",
+      body: { recording_path: fp, bus_mode: $("protoBusMode").value || "auto", id_map: readIdMap(), limit: 50000 }
+    });
+    renderProtoResult(r.data, false);
+    status("录波文件分析完成：共 " + r.data.summary.total_frames + " 帧", "ok");
+  });
 
   Array.prototype.forEach.call(document.querySelectorAll(".prompt-pill"), function (btn) {
     btn.onclick = function () { $("aiPrompt").value = btn.dataset.p; };
   });
 
-  function renderProtoResult(data) {
-    S.lastProtoAnalysis = data;
+  function renderProtoResult(data, isLive) {
+    if (!isLive) S.lastProtoAnalysis = data;
     var sum = data.summary || {};
     var cnt = sum.protocol_counts || {};
     var total = sum.total_frames || 0;
@@ -2884,35 +3388,13 @@
     }
   }
 
-  $("btnProtoAnalyze").onclick = guarded(async function () {
-    var src = $("protoSource").value;
-    var body = {
-      bus_mode: $("protoBusMode").value,
-      id_map: readIdMap(),
-      limit: 5000
-    };
-    if (src === "bus") {
-      if (!S.busId) return status("请先在左侧打开通道，或切换数据源为「指定录波文件」", "err");
-      body.bus_id = S.busId;
-    } else if (src === "screen") {
-      var arr = S.histMode ? S.hist.frames : S.rawLog;
-      if (!arr.length) return status("当前窗口没有可分析的帧", "err");
-      body.frames = arr;
-    } else {
-      var fp = $("protoFilePath").value.trim() || $("rpPath").value.trim();
-      if (!fp) return status("请先选择要分析的录波文件", "err");
-      $("protoFilePath").value = fp;
-      body.recording_path = fp;
-    }
-    status("正在执行私有协议统计与解析…");
-    var r = await api("/protocol/analyze", { method: "POST", body: body });
-    renderProtoResult(r.data);
-    status("私有协议分析完成：共 " + r.data.summary.total_frames + " 帧", "ok");
-  });
-
   async function runAiAnalyze(offlineOnly) {
+    if (S.protoMode === "realtime") {
+      status("实时分析模式仅支持自动规则分析，请先切至「录波分析」模式", "err");
+      return;
+    }
     if (!S.lastProtoAnalysis) {
-      status("请先点击「开始协议统计与分析」生成统计数据", "err");
+      status("请先完成一次录波分析（开始→结束，或选择已有录波文件分析）", "err");
       return;
     }
     var aiCfg = saveAiPrefs();

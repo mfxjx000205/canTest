@@ -41,8 +41,10 @@ class ProtocolAnalyzeRequest(BaseModel):
     bus_id: Optional[str] = Field(default=None, description="从指定活动会话缓冲取帧")
     recording_path: Optional[str] = Field(default=None, description="从指定录波文件取帧")
     frames: Optional[List[Dict[str, Any]]] = Field(default=None, description="直接传入帧数组")
-    limit: int = Field(default=5000, ge=1, le=50000, description="最多分析多少帧")
-    bus_mode: str = Field(default="dspcan", pattern="^(dspcan|cpucan|auto)$")
+    since: Optional[float] = Field(default=None, description="起始时间戳（仅 bus_id 有效，用于录波区间分析）")
+    until: Optional[float] = Field(default=None, description="结束时间戳（仅 bus_id 有效，用于录波区间分析）")
+    limit: int = Field(default=50000, ge=1, le=200000, description="最多分析多少帧")
+    bus_mode: str = Field(default="auto", pattern="^(auto|dspcan|cpucan)$")
     id_map: IdMapPayload = Field(default_factory=IdMapPayload)
 
 
@@ -176,7 +178,7 @@ def protocol_analyze(
     elif req.bus_id:
         source = f"bus:{req.bus_id}"
         session = manager.get(req.bus_id)
-        messages, _ = session.history_page(req.limit, None, None, None)
+        messages, _ = session.history_page(req.limit, None, req.since, req.until)
         frame_dicts = [Frame.from_message(msg).model_dump() for msg in messages]
     elif req.frames is not None:
         source = "inline"
