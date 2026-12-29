@@ -157,14 +157,27 @@ def transact(
     )
 
 
-@router.get("/{bus_id}/frames", summary="查询历史帧")
+@router.get("/{bus_id}/frames", summary="查询历史帧（可向前翻页）")
 def frame_history(
     bus_id: str,
     limit: int = Query(default=200, ge=1, le=10000),
-    since: Optional[float] = Query(default=None, description="Unix 时间戳，只返回其后的帧"),
+    since: Optional[float] = Query(default=None, description="Unix 时间戳，只返回其后的帧（含）"),
+    before: Optional[float] = Query(
+        default=None,
+        description=(
+            "Unix 时间戳（不含）：只返回早于它的帧。把上一页最老一帧的 timestamp "
+            "传回来，就能一页页往前翻到会话里最早的帧"
+        ),
+    ),
     can_id: Optional[int] = Query(default=None),
     id_mask: Optional[int] = Query(default=None),
-    is_extended_id: Optional[bool] = Query(default=None),
+    is_extended_id: Optional[bool] = Query(
+        default=None, description="true = 只看扩展帧；false = 只看标准帧"
+    ),
+    only_extended: bool = Query(
+        default=False, description="只看扩展帧（过滤掉标准帧）"
+    ),
+    only_valid: bool = Query(default=False, description="只看正常帧（过滤掉错误帧）"),
     bit_start: Optional[int] = Query(default=None, ge=0, le=63, description="按位筛选：起始位"),
     bit_end: Optional[int] = Query(default=None, ge=0, le=63, description="按位筛选：终止位"),
     bit_value: Optional[str] = Query(
@@ -173,17 +186,53 @@ def frame_history(
     bit_target: str = Query(default="data", pattern="^(data|id)$"),
     manager: BusManager = Depends(get_manager),
 ) -> Dict[str, Any]:
-    """按位筛选与 ``can_id`` 等条件取「与」。
+    """返回**时间升序**的帧；不传 ``before`` 时是最近 ``limit`` 条满足条件的帧。
 
-    ``limit`` 是**先取后筛**：筛选条件很窄时返回的条数可能少于 ``limit``
-    （历史查询始终受 ``limit`` 约束，不做全缓冲扫描）。
+    分页（从最新往更早翻）：
+
+    1. `GET /frames?limit=2000` → 最新一页，把响应里的 ``oldest_ts`` 记下来；
+    2. `GET /frames?limit=2000&before=<oldest_ts>` → 再早一页；
+    3. 直到响应 ``has_more=false``。
+
+    ``has_more`` 是**精确**的（内部多取了一条来判断），所以前端不用靠
+    「这次少了就说明到底了」去猜。``total`` 是当前缓冲里的帧数（含已折叠的，
+    不是本次查询的匹配数），只用来给界面显示「共 X 帧」。
+
+    所有筛选条件（ID / 掩码 / 扩展 / 错误 / 位段）都取「与」，并且**先筛后分页**：
+    窄筛选不会出现「这一页没凑够、下一页才有」的空页。
+    ``only_extended`` / ``only_valid`` 只影响本次查询，和会话的分类过滤是两回事。
     """
     session = manager.get(bus_id)
     bits = build_bit_field(bit_start, bit_end, bit_value, bit_target)
+    ext = is_extended_id
+    if only_extended:
+        ext = True
     matcher = None
-    if can_id is not None or bits is not None:
+    if (
+        can_id is not None
+        or bits is not None
+        or ext is not None
+        or only_valid
+        or (id_mask is not None and can_id is None)
+    ):
+        # 注意：只给 is_extended_id 也要建匹配器（只看标准帧时 is_extended_id=False，
+        # 不是 None），否则「只看标准帧」会被当成没筛选。
         matcher = FrameMatcher(
-            can_id=can_id, id_mask=id_mask, is_extended_id=is_extended_id, bits=bits
+            can_id=can_id,
+            id_mask=id_mask,
+            is_extended_id=ext,
+            bits=bits,
+            # FrameMatcher 默认就不接受错误帧；显式写出来让意图可读
+            allow_error_frames=not only_valid,
         )
-    messages = session.history(limit, matcher, since)
-    return ok({"frames": _frames(messages), "count": len(messages)})
+    messages, has_more = session.history_page(limit, matcher, since, before)
+    return ok(
+        {
+            "frames": _frames(messages),
+            "count": len(messages),
+            "has_more": has_more,
+            "oldest_ts": messages[0].timestamp if messages else None,
+            "newest_ts": messages[-1].timestamp if messages else None,
+            "total": session.buffer_info().frames,
+        }
+    )

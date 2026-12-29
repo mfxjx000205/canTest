@@ -1,0 +1,27 @@
+{
+  "schema": "arp.sidecar.v1",
+  "id": "can1",
+  "name": "CANtest 分析仪侧车",
+  "version": "1.0.0",
+  "description": "PEAK PCAN-USB Pro FD 双通道 CAN/CAN-FD 控制面",
+  "runtime": {
+    "kind": "python",
+    "python": ".venv/Scripts/python.exe",
+    "fallback_python": ["py", "python"],
+    "args": ["-m", "cantest", "serve", "--host", "{host}", "--port", "{port}"],
+    "cwd": ".",
+    "env": { "PYTHONIOENCODING": "utf-8" }
+  },
+  "network": {
+    "host": "127.0.0.1",
+    "port": 8700,
+    "health_path": "/api/v1/health",
+    "startup_timeout_s": 15,
+    "stop_timeout_s": 5
+  },
+  "periph": {
+    "pid": "can1",
+    "spec_path": "",
+    "auto_attach": false
+  }
+}

@@ -13,21 +13,7 @@ from cantest.api.app import API_PREFIX, create_app
 
 P = API_PREFIX
 
-
-@pytest.fixture
-def client():
-    app = create_app()
-    with TestClient(app) as c:
-        yield c
-
-
-@pytest.fixture
-def bus_id(client) -> str:
-    resp = client.post(f"{P}/buses", json={"interface": "virtual", "buffer_size": 2000})
-    assert resp.status_code == 200, resp.text
-    body = resp.json()
-    assert body["ok"] is True
-    return body["data"]["id"]
+# ``client`` / ``bus_id`` 夹具定义在 conftest.py（多份测试文件共用）
 
 
 def _ok(resp):

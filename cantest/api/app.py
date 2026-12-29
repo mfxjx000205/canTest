@@ -53,7 +53,7 @@ Linux 上默认 socketCAN），对外暴露一套与测试平台解耦的 HTTP /
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     hub = FrameHub()
     hub.bind_loop(asyncio.get_running_loop())
-    manager = BusManager(on_frame=hub.publish_message)
+    manager = BusManager(on_frame=hub.publish_message, on_frames=hub.publish_messages)
     app.state.hub = hub
     app.state.manager = manager
     logger.info("CANtest %s 启动，API 前缀 %s", __version__, API_PREFIX)

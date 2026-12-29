@@ -10,19 +10,24 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 import can
 
 from .frame import FrameMatcher, message_to_dict
 
-__all__ = ["FrameHub"]
+__all__ = ["FrameHub", "SubscriptionFilter"]
+
+#: 订阅级过滤谓词：拿到「扁平化的帧字段」字典，返回是否推给这个订阅者。
+#: 用 dict 而不是 ``can.Message``：WS 推送的载荷本来就是 dict，订阅方
+#: （前端显示层、按帧类别筛选）按字段判就够了，不额外构造对象。
+SubscriptionFilter = Callable[[Dict[str, Any]], bool]
 
 
 class FrameHub:
     def __init__(self, max_queue: int = 2000) -> None:
         self._loop: Optional[asyncio.AbstractEventLoop] = None
-        self._subs: Dict[str, Set[Tuple[asyncio.Queue, Optional[FrameMatcher]]]] = {}
+        self._subs: Dict[str, Set[Tuple[asyncio.Queue, Optional[FrameMatcher], Optional[SubscriptionFilter]]]] = {}
         self._lock = threading.Lock()
         self._max_queue = max_queue
         self._dropped = 0
@@ -32,11 +37,19 @@ class FrameHub:
 
     # ---- 订阅 ---------------------------------------------------------
     def subscribe(
-        self, bus_id: str, matcher: Optional[FrameMatcher] = None
+        self,
+        bus_id: str,
+        matcher: Optional[FrameMatcher] = None,
+        extra: Optional[SubscriptionFilter] = None,
     ) -> asyncio.Queue:
+        """订阅一个会话的帧流。
+
+        ``matcher`` 是 ID / 数据条件；``extra`` 是额外的谓词（分类过滤用它，
+        比如「扔掉错误帧」）。两者取「与」。
+        """
         queue: asyncio.Queue = asyncio.Queue(maxsize=self._max_queue)
         with self._lock:
-            self._subs.setdefault(bus_id, set()).add((queue, matcher))
+            self._subs.setdefault(bus_id, set()).add((queue, matcher, extra))
         return queue
 
     def unsubscribe(self, bus_id: str, queue: asyncio.Queue) -> None:
@@ -80,6 +93,41 @@ class FrameHub:
             return
         loop.call_soon_threadsafe(self._dispatch, entries, payload)
 
+    def publish_messages(self, bus_id: str, msgs: Sequence[can.Message]) -> None:
+        """批量发布消息，减少 RX 线程唤醒事件循环的次数。"""
+        if not msgs:
+            return
+        with self._lock:
+            entries = list(self._subs.get(bus_id, ()))
+        if not entries:
+            return
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            return
+        payloads: List[Dict[str, Any]] = []
+        for msg in msgs:
+            try:
+                payloads.append(
+                    {
+                        "type": "frame",
+                        "bus_id": bus_id,
+                        "frame": message_to_dict(msg),
+                    }
+                )
+            except Exception:  # noqa: BLE001
+                continue
+        if not payloads:
+            return
+        loop.call_soon_threadsafe(self._dispatch_batch, entries, payloads)
+
+    def _dispatch_batch(
+        self,
+        entries: List[Tuple[asyncio.Queue, Optional[FrameMatcher], Optional[SubscriptionFilter]]],
+        payloads: Sequence[Dict[str, Any]],
+    ) -> None:
+        for payload in payloads:
+            self._dispatch(entries, payload)
+
     def publish_event(self, bus_id: str, event: Dict[str, Any]) -> None:
         with self._lock:
             entries = list(self._subs.get(bus_id, ()))
@@ -93,13 +141,19 @@ class FrameHub:
 
     def _dispatch(
         self,
-        entries: List[Tuple[asyncio.Queue, Optional[FrameMatcher]]],
+        entries: List[Tuple[asyncio.Queue, Optional[FrameMatcher], Optional[SubscriptionFilter]]],
         payload: Dict[str, Any],
     ) -> None:
-        for queue, matcher in entries:
+        for queue, matcher, extra in entries:
             if matcher is not None:
                 # 订阅时带了过滤条件，用轻量字段比对即可
                 if not _match_payload(matcher, payload):
+                    continue
+            if extra is not None and payload.get("type") == "frame":
+                try:
+                    if not extra(payload.get("frame") or payload):
+                        continue
+                except Exception:  # noqa: BLE001 - 订阅方的谓词出错不能拖垮广播
                     continue
             try:
                 queue.put_nowait(payload)

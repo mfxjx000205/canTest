@@ -1365,7 +1365,8 @@
     bit: null,             // 按位筛选条件 {start, end, value, target}
     hidden: 0,             // 当前窗口里被按位筛选挡掉的帧数
     sessions: [],
-    lastStats: null
+    lastStats: null,
+    lastShownError: null
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -1601,6 +1602,7 @@
     S.busId = id;
     S.paused = false;
     S.histMode = false;
+    S.lastShownError = null;
     setPauseBtnState(false);
     closeWs();
     clearTable();
@@ -1670,6 +1672,7 @@
     S.busId = r.data.id;
     S.paused = false;
     S.histMode = false;
+    S.lastShownError = null;
     setPauseBtnState(false);
     clearTable();
     await refreshSessions();
@@ -1684,6 +1687,7 @@
     S.busId = null;
     S.paused = false;
     S.histMode = false;
+    S.lastShownError = null;
     setPauseBtnState(false);
     clearTable();
     updateStreamPill("", "未连接");
@@ -2388,7 +2392,15 @@
       $("sState").style.color =
         r.data.state === "active" ? "var(--ok)" :
         r.data.state === "error-passive" ? "var(--warn)" : "var(--err)";
-      if (s.last_error) status("最近错误：" + s.last_error, "err");
+      if (s.last_error) {
+        if (s.last_error !== S.lastShownError) {
+          S.lastShownError = s.last_error;
+          status("最近错误：" + s.last_error, "err");
+        }
+      } else if (S.lastShownError) {
+        S.lastShownError = null;
+        status("总线已恢复正常", "ok");
+      }
 
       var rec = r.data.recording || {};
       renderRecInfo(rec);

@@ -12,9 +12,30 @@ import uuid
 from typing import Callable, Iterator
 
 import pytest
+from fastapi.testclient import TestClient
 
+from cantest.api.app import API_PREFIX, create_app
 from cantest.manager import BusManager
 from cantest.models import BusConfig
+
+P = API_PREFIX
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    """ASGI 测试客户端：走真实的 HTTP 栈（依赖注入 / 校验 / 异常映射都一起验）。"""
+    app = create_app()
+    with TestClient(app) as c:
+        yield c
+
+
+@pytest.fixture
+def bus_id(client: TestClient) -> str:
+    resp = client.post(f"{P}/buses", json={"interface": "virtual", "buffer_size": 2000})
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["ok"] is True
+    return body["data"]["id"]
 
 
 @pytest.fixture

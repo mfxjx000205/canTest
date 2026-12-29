@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import threading
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from .backends import BACKEND_CAPS, resolve_interface
 from .bus import BusSession
@@ -29,10 +29,15 @@ class BusManager:
     虚拟总线例外——它本来就用来模拟多节点。
     """
 
-    def __init__(self, on_frame: Optional[Callable[[str, Any], None]] = None) -> None:
+    def __init__(
+        self,
+        on_frame: Optional[Callable[[str, Any], None]] = None,
+        on_frames: Optional[Callable[[str, Sequence[Any]], None]] = None,
+    ) -> None:
         self._sessions: Dict[str, BusSession] = {}
         self._lock = threading.RLock()
         self._on_frame = on_frame
+        self._on_frames = on_frames
         self._counter = 0
 
     # ---- 打开 / 关闭 --------------------------------------------------
@@ -59,6 +64,7 @@ class BusManager:
             session_id,
             config,
             on_frame=(lambda msg: self._on_frame(session_id, msg)) if self._on_frame else None,
+            on_frames=(lambda msgs: self._on_frames(session_id, msgs)) if self._on_frames else None,
         )
 
         with self._lock:

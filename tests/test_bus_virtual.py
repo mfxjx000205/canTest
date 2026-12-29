@@ -62,9 +62,12 @@ class TestSendReceive:
         某些后端（virtual）把这个 Message 直接广播出去，接收侧打 is_rx 标记时
         会改到同一个对象，于是「我发的帧」在记录里变成「我收的帧」。
         这里直接模拟那种污染，验证记账不受影响。
+
+        记账现在统一进 ``FrameBuffer``（收发同一条时间轴），所以从
+        ``history()`` 里取那条 TX 帧来验。
         """
         sent = bus.send(FrameSpec(id=0x181, data="0102"))
-        recorded = bus._tx_log[-1]
+        recorded = [m for m in bus.history(limit=10) if not m.is_rx][-1]
 
         assert recorded is not sent, "记账不该直接引用调用方的对象"
         sent.is_rx = True  # 模拟被接收侧标成「收到」
@@ -568,3 +571,189 @@ class TestLifecycle:
         manager.open(BusConfig(interface="virtual", channel="b"))
         assert manager.close_all() == 2
         assert manager.list() == []
+
+
+class TestOverrunAndAsyncSpool:
+    def test_overrun_errors_do_not_kill_rx_thread_and_auto_recover(self, monkeypatch) -> None:
+        """模拟 PCAN QOVERRUN/OVERRUN 连续报错超过 60 次后恢复正常帧。"""
+        import can
+        from cantest import bus as bus_module
+
+        class _FakeOverrunBus:
+            def __init__(self) -> None:
+                self.calls = 0
+                self.resets = 0
+                self.state = can.BusState.ACTIVE
+
+            def recv(self, timeout=None):
+                self.calls += 1
+                if self.calls <= 60:
+                    msg = (
+                        "Receive queue was read too late"
+                        if self.calls % 2 == 1
+                        else "CAN controller was read too late"
+                    )
+                    raise can.CanOperationError(msg)
+                if self.calls == 61:
+                    return can.Message(
+                        arbitration_id=0x123, data=b"\xAA\xBB", is_rx=True, check=False
+                    )
+                time.sleep(0.01)
+                return None
+
+            def send(self, msg, timeout=None):
+                pass
+
+            def set_filters(self, filters):
+                pass
+
+            def reset(self):
+                self.resets += 1
+                return True
+
+            def shutdown(self):
+                pass
+
+        fake_bus = _FakeOverrunBus()
+        monkeypatch.setattr(
+            bus_module,
+            "open_bus",
+            lambda cfg: (fake_bus, {"interface": "virtual", "channel": "fake0", "timing": {}}),
+        )
+
+        session = bus_module.BusSession("overrun-test", BusConfig(interface="virtual", channel="fake0"))
+        try:
+            got = session.receive(count=1, timeout_s=2.0)
+            assert got and got[0].arbitration_id == 0x123
+            stats = session.snapshot_stats()
+            assert stats.rx_overruns == 60
+            assert stats.rx_errors == 60
+            assert fake_bus.resets >= 12
+            assert session._rx_thread.is_alive()
+            assert stats.last_error is not None
+
+            # reset() 会清除 last_error
+            assert session.reset() is True
+            assert session.snapshot_stats().last_error is None
+
+            # 模拟 3 秒后收到新帧时自动清除 overrun 导致的 last_error
+            with session._lock:
+                session._stats.last_error = "Receive queue was read too late"
+                session._overrun_error_active = True
+                session._last_overrun_at = bus_module.clock_now() - 4.0
+            session._on_frame(
+                can.Message(arbitration_id=0x124, data=b"\x01", is_rx=True, check=False)
+            )
+            assert session.snapshot_stats().last_error is None
+        finally:
+            session.close()
+
+    def test_pcan_open_resets_driver_queue_before_rx(self, monkeypatch) -> None:
+        import can
+        from cantest import bus as bus_module
+
+        class _FakePcanBus:
+            def __init__(self) -> None:
+                self.resets = 0
+                self.state = can.BusState.ACTIVE
+
+            def recv(self, timeout=None):
+                time.sleep(0.02)
+                return None
+
+            def send(self, msg, timeout=None):
+                pass
+
+            def set_filters(self, filters):
+                pass
+
+            def reset(self):
+                self.resets += 1
+                return True
+
+            def shutdown(self):
+                pass
+
+        fake_bus = _FakePcanBus()
+        monkeypatch.setattr(
+            bus_module,
+            "open_bus",
+            lambda cfg: (fake_bus, {"interface": "pcan", "channel": "PCAN_USBBUS2", "timing": {}}),
+        )
+
+        session = bus_module.BusSession("pcan-init-test", BusConfig(interface="pcan", channel="PCAN_USBBUS2"))
+        try:
+            assert fake_bus.resets == 1
+        finally:
+            session.close()
+
+    def test_buffer_add_defers_disk_write_until_trim(self, manager, channel) -> None:
+        import can
+        from cantest.buffer import FrameBuffer
+
+        fb = FrameBuffer("defer-seal", min_window_s=1.0)
+        try:
+            # 跨 5 个 1 秒槽位，触发换槽入队但不写盘
+            for i in range(50):
+                fb.add(
+                    can.Message(
+                        arbitration_id=0x200 + (i % 4),
+                        data=b"\x01\x02\x03\x04",
+                        timestamp=1000.0 + i * 0.1,
+                        check=False,
+                    )
+                )
+            st_before = fb.stats().model_dump()
+            assert st_before["spooled"] == 0
+            assert st_before["frames_live"] > 0
+            assert fb._dir is None
+            assert len(fb._pending_seal) > 0
+
+            # snapshot 仍能立刻读出全部待封口帧
+            from cantest import store
+
+            items, pool = fb.snapshot()
+            try:
+                total_seen = 0
+                for item in items:
+                    if item[0] == "raw":
+                        total_seen += sum(1 for _ in store.walk(item[1], item[3], item[2]))
+                assert total_seen == 50
+            finally:
+                fb.release(pool)
+
+            # trim() 后才真正落盘
+            fb.trim()
+            st_after = fb.stats().model_dump()
+            assert st_after["spooled"] > 0
+            assert len(fb._pending_seal) == 0
+        finally:
+            fb.close()
+
+    def test_dual_session_concurrent_batch_rx(self, manager) -> None:
+        ch1 = manager.open(BusConfig(interface="virtual", channel="dual-a"))
+        ch2 = manager.open(BusConfig(interface="virtual", channel="dual-b"))
+        peer1 = manager.open(BusConfig(interface="virtual", channel="dual-a"))
+        peer2 = manager.open(BusConfig(interface="virtual", channel="dual-b"))
+
+        import threading
+
+        def sender(bus_obj, base_id):
+            for i in range(200):
+                bus_obj.send(FrameSpec(id=base_id + (i % 16), data=f"{i & 0xFF:02x}"))
+
+        t1 = threading.Thread(target=sender, args=(peer1, 0x100))
+        t2 = threading.Thread(target=sender, args=(peer2, 0x200))
+        t1.start()
+        t2.start()
+        t1.join(timeout=5.0)
+        t2.join(timeout=5.0)
+
+        deadline = time.time() + 3.0
+        while time.time() < deadline:
+            if ch1.snapshot_stats().rx_frames >= 200 and ch2.snapshot_stats().rx_frames >= 200:
+                break
+            time.sleep(0.02)
+
+        assert ch1.snapshot_stats().rx_frames == 200
+        assert ch2.snapshot_stats().rx_frames == 200

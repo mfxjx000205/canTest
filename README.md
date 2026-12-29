@@ -201,12 +201,14 @@ python -m cantest serve --port 8700
 | | POST | `/buses/{id}/reset` | Bus-Off / Error-Passive 复位 |
 | | POST | `/buses/{id}/flush` | 清本地历史缓冲 |
 | 过滤 | GET/PUT/DELETE | `/buses/{id}/filters` | 硬件 + 软件双重过滤（ID + 掩码） |
+| | GET/PUT/DELETE | `/buses/{id}/frame-filter` | 分类过滤：滤掉扩展帧 / 标准帧 / 错误帧 |
+| | GET | `/buses/{id}/buffer` | 帧缓冲状态（内存热区 / 落盘段 / 折叠 / 折叠丢了多少） |
 | 收发 | POST | `/buses/{id}/send` | 发单帧 |
 | | POST | `/buses/{id}/send/batch` | 批量发，可带帧间隔 |
 | | POST | `/buses/{id}/receive` | **消费式**读帧 |
 | | POST | `/buses/{id}/expect` | 等帧断言，**不消费**游标 |
 | | POST | `/buses/{id}/transact` | 发送 + 等响应 + 往返时延 |
-| | GET | `/buses/{id}/frames` | 历史帧（RX+TX 合并，可按 ID / 时间 / 位段过滤） |
+| | GET | `/buses/{id}/frames` | 历史帧（RX+TX 合并，可按 ID / 时间 / 位段 / `only_extended` / `only_valid` 过滤；用 `before` 游标向前分页翻全部历史） |
 | 周期 | POST | `/buses/{id}/cyclic` | 起周期发送（多帧序列、有限次数） |
 | | GET | `/buses/{id}/cyclic` | 列表（含实测周期与抖动） |
 | | DELETE | `/buses/{id}/cyclic[/{task_id}]` | 停止，响应里带回最终统计 |
@@ -215,7 +217,95 @@ python -m cantest serve --port 8700
 | 回放 | POST | `/buses/{id}/replay` | 按原始时间戳或固定间隔回放 |
 | | GET | `/buses/{id}/replay` | 任务列表 |
 | | DELETE | `/buses/{id}/replay[/{job_id}]` | 停止 |
-| 实时 | WS | `/ws/buses/{id}` | 帧流推送，可在 URL 上带过滤条件 |
+| 实时 | WS | `/ws/buses/{id}` | 帧流推送，可在 URL 上带过滤条件（含 `only_extended=1` / `only_valid=1`） |
+
+## 「无穷大」帧缓冲与分类过滤
+
+### 缓冲：会话开着就一直存（不丢帧、不爆内存、可换出）
+
+会话一旦打开，RX 与 TX 的每一帧都进 `FrameBuffer`，**不再有「缓冲满了就挤掉最老的」**。
+它解决的是三条约束：
+
+| 约束 | 做法 |
+| --- | --- |
+| 内存不能溢出 | 内存只留最近 `spill_window_s`（默认 10 s）的帧；其余按段落盘并关掉映射。落盘预算 = 物理内存 × `spill_pressure`（默认 0.5，夹在 0.25~0.75）。预算超了就从**最老的一格**逐级折叠，不丢时间范围 |
+| 存储格式优化 | 一帧压成 16 字节定长头 + ≤8 字节载荷（`cantest/store.py`）：整数皮秒时间戳（相对段基准）、29 位 ID、1 字节 flags、通道下标。8 字节扩展帧 JSON 一行 311 字节，紧凑编码 24 字节（约 13 倍）；`id_hex`/`data`/`dlc` 都在解码时现算 |
+| 换入换出 | 一段攒满（30 s / 20 万帧 / 8 MiB，先到为准）就封口写成一个 `*.ctch` 文件，之后用 `mmap` 只读映射回来：查历史按文件偏移直接解码、由操作系统按页换入，进程里只留几 KB 的对象。这就是「超过某个时间的帧先存硬盘」 |
+
+**逐级折叠**（`buffer._LADDER`）：硬盘预算用完时，窗口外最老的格按
+逐帧 → 1 ms → 100 ms → 1 s → 1 min → 只留时间范围（`span`） 的顺序降级。
+`span` 格保留 `start_ts`/`end_ts` 与通道名，所以**最老的历史仍然能看出「这段时间有帧」**，
+而不是被整段抹掉。极端配置（最近窗口本身就比预算大）下才会走 `shed`（连时间范围一起删），
+它计数在 `/buffer` 的 `shed_frames` 里，不会悄悄变少。
+
+**配置**（`POST /buses` 可带，都有默认值）：
+
+```json
+{
+  "interface": "pcan", "channel": "PCAN_USBBUS1", "buffer_size": 50000,
+  "history": true,
+  "spill_dir": null,
+  "spill_pressure": 0.5,
+  "spill_window_s": 10.0
+}
+```
+
+- `buffer_size` 语义变了：它不再是缓冲上限，只决定 `history()` 默认返回最近多少条、
+  以及 `receive`/`expect` 热窗口的长度（不进硬盘，保证断言速度）。
+- `history=false` 时不落盘、只留热窗口（旧行为）。
+- 段目录默认在 `<系统临时目录>/cantest-spool/<会话>`，会话关闭即删。
+- 实测（本机，3 分钟 1 Mbps 满速 ≈ 126 万帧）：Python 侧内存约 0.3 MiB、峰值 0.66 MiB，
+  落盘 28.7 MiB，历史可查；20 MiB 预算下 300 s / 210 万帧的折叠压力测试
+  `shed_frames=0`。
+
+**清屏**（`POST /buses/{id}/flush`）是唯一会丢弃历史的操作：缓冲重来、时间轴进新纪元、
+段文件一并删除。同一秒内的多次清屏会合并成一个纪元（不会把时间轴切碎）。
+
+### 换入换出对用户透明吗？——停止后滚动能翻到全部帧
+
+**透明**：内存热区 / 落盘段 / mmap 换入 / 逐级折叠都发生在 `FrameBuffer` 内部，
+`history()`、`GET /frames`、Web 界面拿到的都是同一份数据，不需要调用方知道帧在内存还是硬盘上。
+唯一例外是硬盘预算真的耗尽时的「折叠」——那时最老的帧会从逐帧退化成代表帧，
+`/buffer` 的 `folded` 会如实计数（1000 秒 / 10 万帧这种量级远没到预算，不会触发）。
+
+Web 界面要看到全部历史，点工具栏的**「停止」**（原来是「暂停」）：
+停止实时刷新 → 进入历史浏览 → 从最新一页（2000 帧）开始，**向上滚动**自动按
+`before=<上一页最老帧的 timestamp>` 加载更早的一页，直到 `has_more=false`。
+表格是虚拟滚动（DOM 里只有视口附近几十行），所以 10 万、100 万帧都不会卡；
+页脚显示「历史浏览 已加载 X 帧 / 共 Y 帧（向上滚动加载更早）」。点「继续」回到实时流。
+
+对应的 HTTP 分页接口（`GET /frames`）：
+
+1. `GET /buses/{id}/frames?limit=2000` → 最新一页（升序），记下 `oldest_ts`；
+2. `GET /buses/{id}/frames?limit=2000&before=<oldest_ts>` → 再早一页；
+3. 重复到 `has_more=false`。
+
+- `has_more` 是精确值（内部多取一条判断），不是「这次没满就到底了」的猜测；
+- 筛选条件（ID / 掩码 / 扩展 / 错误 / 位段）与分页取「与」，且**先筛后分页**，不会出现空页；
+- 分页从最新往老扫，段自带时间边界，整段落在 `before` 之后直接跳过、不解码；
+- `before` 是排他上界（`timestamp < before`），会话内时间戳严格递增，用 `oldest_ts` 当游标不漏不重；
+- 实测（无头 Chrome）：虚拟总线 10 万帧，点停止后循环滚到顶，页面加载完 100000 帧、
+  DOM 行数稳定在 48 行，最顶行是最早那帧 `0x00000100 / 00`。
+
+### 分类过滤：仅扩展帧、仅正确帧
+
+两个独立开关，作用在**收帧入口**（被挡掉的帧不进缓冲、不进统计、所有客户端都看不到），
+只在软件层做——硬件拿不到「错误帧开关」，扩展/标准又会让硬件过滤退化成通配：
+
+```json
+PUT /buses/{id}/frame-filter  {"frame_filter": {"is_extended_id": false}}          // 仅扩展帧（滤掉标准帧）
+PUT /buses/{id}/frame-filter  {"frame_filter": {"is_error_frame": true}}           // 仅正确帧（滤掉错误帧）
+PUT /buses/{id}/frame-filter  {"frame_filter": {"is_extended_id": false, "is_error_frame": true}}  // 两者都要
+DELETE /buses/{id}/frame-filter                                                      // 清除
+```
+
+注意 `is_extended_id` 的方向：字段语义是「**滤掉**这一类」，`is_extended_id=true`
+表示滤掉扩展帧（只看标准帧），`is_extended_id=false` 才是「只看扩展帧」。
+
+**显示层过滤**（不动会话）：WS 订阅参数 `?only_extended=1&only_valid=1` 在推流时裁掉，
+`GET /frames?only_extended=true&only_valid=true` 在查询时裁掉；两者都只影响这一次订阅/查询，
+清除后历史仍在缓冲里。Web 界面「过滤」标签里两类开关各有一组按钮：
+「作用到会话（收帧入口）」和「只过滤显示」。
 
 ## 必须知道的几个语义
 
@@ -289,9 +379,10 @@ curl -s -X POST .../buses/B/expect -d '{"can_id":"0x18FF50E5","timeout_ms":1000}
   「先发后收」又被读成「先收后发」。驱动给重复时间戳、时钟回拨时同理兜住。
 - `bus_load` 是 `0~1` 的**比例**（`0.076` = 7.6%），不是百分数。
 
-**7. 过滤不追溯历史。** `PUT /filters` 只影响**之后到达**的帧，缓冲区里已有的帧照旧在，
-`receive` 会先把它们吐出来。想验证「过滤真的生效」，设完过滤先 `POST /flush` 再收，
-否则会把设过滤之前的帧当成漏网的帧。硬件过滤与软件过滤是两层，硬件不支持时软件兜底。
+**7. 过滤不追溯历史。** `PUT /filters` 和 `PUT /frame-filter` 都只影响**之后到达**的帧，
+缓冲区里已有的帧照旧在，`receive` 会先把它们吐出来。想验证「过滤真的生效」，设完过滤先
+`POST /flush` 再收，否则会把设过滤之前的帧当成漏网的帧。硬件过滤与软件过滤是两层，
+硬件不支持时软件兜底；分类过滤一律在软件层做（错误帧在 PCAN 上关不掉硬件上报）。
 
 **8. ID 写 `0x` 字符串最省事。** `"0x18FF50E5"`、`"18FF50E5"`、`419385573` 三种写法等价，
 `id` / `can_id` / `id_mask` 都吃。规则按 Python 字面量习惯，避免「181 是几进制」的猜测：
@@ -650,7 +741,9 @@ cantest/
 ├── errors.py      统一错误类型 → HTTP 状态码
 ├── backends.py    后端探测、通道枚举、参数装配、打开总线
 ├── clock.py       高精度墙钟（perf_counter 采样 + 墙钟锚定，100 ns）
-├── bus.py         BusSession：RX 线程 + 环形缓冲 + 统计 + 断言等待
+├── bus.py         BusSession：RX 线程 + 帧缓冲 + 统计 + 断言等待
+├── buffer.py      FrameBuffer：内存热区 + 落盘段 + 逐级折叠（「无穷大」缓冲）
+├── store.py       紧凑帧编码、段文件、mmap 换入换出
 ├── cyclic.py      周期发送（粗睡 + 自旋，亚毫秒抖动）
 ├── recorder.py    录制 / 回放（jsonl、csv、asc、blf）
 ├── manager.py     多会话管理、通道占用检测

@@ -21,12 +21,15 @@ from .frame import (
 
 __all__ = [
     "FilterSpec",
+    "FrameFilter",
+    "FrameFilterRequest",
     "BitFilterSpec",
     "FrameSpec",
     "Frame",
     "BusConfig",
     "BusInfo",
     "BusStats",
+    "BufferInfo",
     "CyclicRequest",
     "CyclicInfo",
     "ReceiveRequest",
@@ -95,6 +98,77 @@ class FilterSpec(_IdParsingModel):
         if self.is_extended_id is not None:
             entry["extended"] = self.is_extended_id
         return entry
+
+
+# --------------------------------------------------------------------------
+# 按帧分类过滤（标准/扩展、正常/错误）
+# --------------------------------------------------------------------------
+class FrameFilter(BaseModel):
+    """分类过滤：按「帧的类别」整类放行或整类过滤掉。
+
+    和 :class:`FilterSpec` 是**两个维度**，可以叠加：
+
+    - ``FilterSpec`` 按 ID / 掩码挑**具体报文**（硬件过滤器下发的就是它）；
+    - ``FrameFilter`` 按**帧类别**挑，用于「只看扩展帧」「滤掉错误帧」这类开关。
+
+    规则很简单：``is_extended_id`` / ``is_error_frame`` 为 ``None`` 表示这一类
+    不过滤；给了值就是「这类帧不要」。两个开关同时给就是取并集——任一类命中
+    就丢掉。全部置空（``{}``）等于「允许全部」，和没设是一样的。
+
+    错误帧的判断放在最前：一条错误帧的 ``arbitration_id`` 往往没有意义
+    （有些驱动给 0），先按类别筛掉，避免它混进 ID 过滤里造成误判。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    is_extended_id: Optional[bool] = Field(
+        default=None,
+        description="true = 滤掉扩展帧（只看标准帧）；false = 滤掉标准帧（只看扩展帧）",
+    )
+    is_error_frame: Optional[bool] = Field(
+        default=None, description="true = 滤掉错误帧（只看正常帧）"
+    )
+
+    def allows(self, msg: "can.Message") -> bool:
+        if self.is_error_frame is True and msg.is_error_frame:
+            return False
+        if self.is_extended_id is not None and bool(msg.is_extended_id) == self.is_extended_id:
+            return False
+        return True
+
+    def allows_flags(self, extended: bool, error: bool) -> bool:
+        """不构造 ``can.Message`` 就能判断（给 WS 订阅 / 显示层筛选用）。"""
+        if self.is_error_frame is True and error:
+            return False
+        if self.is_extended_id is not None and bool(extended) == self.is_extended_id:
+            return False
+        return True
+
+    @property
+    def active(self) -> bool:
+        return self.is_extended_id is not None or self.is_error_frame is not None
+
+    @field_validator("is_extended_id", "is_error_frame", mode="before")
+    @classmethod
+    def _coerce_switch(cls, raw: Any) -> Any:
+        if raw is None or raw == "":
+            return None
+        if isinstance(raw, bool):
+            return raw
+        text = str(raw).strip().lower()
+        if text in ("true", "1", "yes", "on", "ext", "扩展", "是"):
+            return True
+        if text in ("false", "0", "no", "off", "std", "标准", "否"):
+            return False
+        raise ValueError(f"过滤开关只能是 true / false，收到 {raw!r}")
+
+
+class FrameFilterRequest(BaseModel):
+    """``PUT /buses/{id}/frame-filter`` 的请求体：``{"frame_filter": {...}}``。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    frame_filter: FrameFilter = Field(default_factory=FrameFilter)
 
 
 # --------------------------------------------------------------------------
@@ -272,9 +346,45 @@ class BusConfig(BaseModel):
     termination: Optional[bool] = Field(
         default=None, description="内部终端电阻开关，None 表示使用驱动默认值"
     )
-    filters: List[FilterSpec] = Field(default_factory=list, description="打开时即生效的过滤器")
-    buffer_size: int = Field(default=50000, ge=100, le=1_000_000, description="历史帧环形缓冲长度")
+    filters: List[FilterSpec] = Field(default_factory=list, description="打开时即生效的 ID 过滤器")
+    frame_filter: FrameFilter = Field(
+        default_factory=FrameFilter,
+        description="打开时即生效的分类过滤（过滤掉扩展帧 / 标准帧 / 错误帧）",
+    )
+    buffer_size: int = Field(
+        default=50000,
+        ge=100,
+        le=1_000_000,
+        description=(
+            "热窗口长度：history 默认返回最近这么多条，内存里为它保留一段定长环形区。"
+            "它**不再**是帧缓冲的上限——帧会一直保留（内存热区 + 硬盘冷段）"
+        ),
+    )
     auto_recover: bool = Field(default=True, description="检测到 bus-off 时自动复位恢复")
+    # ---- 缓冲（「无穷大」缓冲区的三个旋钮） -------------------------------
+    history: bool = Field(
+        default=True,
+        description=(
+            "会话打开后持续留存全部帧（内存最近窗口 + 硬盘段，按需折叠）。"
+            "关掉以后 history() 只返回热窗口、且缓冲不落盘"
+        ),
+    )
+    spill_dir: Optional[str] = Field(
+        default=None,
+        description="冷段落盘目录。默认 <系统临时目录>/cantest-spool/<会话>，会话关闭时删除",
+    )
+    spill_pressure: float = Field(
+        default=0.5,
+        ge=0.25,
+        le=0.75,
+        description="内存里最多保留的帧有多少（按物理内存的比例），其余落盘；越界帧逐级折叠",
+    )
+    spill_window_s: float = Field(
+        default=10.0,
+        ge=1.0,
+        le=3600.0,
+        description="无论内存压力多小，最近这么多秒的帧一定留在内存热区",
+    )
 
     @model_validator(mode="after")
     def _check(self) -> "BusConfig":
@@ -294,10 +404,28 @@ class BusStats(BaseModel):
     bus_off_count: int = 0
     tx_errors: int = 0
     rx_errors: int = 0
+    rx_overruns: int = 0
     tx_rate_fps: float = 0.0
     rx_rate_fps: float = 0.0
     bus_load: float = Field(default=0.0, description="估算总线负载 0~1")
     last_error: Optional[str] = None
+
+
+class BufferInfo(BaseModel):
+    """帧缓冲状态（给 UI / 监控看「存了多少、换出多少」）。"""
+
+    epochs_cleared: int = Field(default=0, description="用户清屏次数（时间轴纪元数）")
+    frames: int = Field(default=0, description="当前纪元收到的帧数（含已折叠的）")
+    frames_live: int = Field(default=0, description="仍逐帧可查的条数")
+    spooled: int = Field(default=0, description="已落盘段里的帧数")
+    spooled_bytes: int = Field(default=0, description="落盘段占用的硬盘字节")
+    slots: int = Field(default=0, description="时间轴格数")
+    spans: int = Field(default=0, description="只剩时间范围的格数（最老的历史）")
+    folded: int = Field(default=0, description="因预算折叠掉的帧数")
+    sparse_frames: int = Field(default=0, description="水线期间只登记不缓存的帧数")
+    shed_frames: int = Field(default=0, description="极端预算下丢弃的格（正常为 0）")
+    mem_limit_mib: float = Field(default=0.0, description="落盘预算上限（MiB）")
+    disk_used_mib: float = Field(default=0.0, description="当前占比（MiB）")
 
 
 class BusInfo(BaseModel):
@@ -311,7 +439,11 @@ class BusInfo(BaseModel):
     timing: Dict[str, Any]
     data_timing: Optional[Dict[str, Any]] = None
     filters: List[FilterSpec] = Field(default_factory=list)
+    frame_filter: FrameFilter = Field(
+        default_factory=FrameFilter, description="分类过滤：滤掉扩展帧 / 标准帧 / 错误帧"
+    )
     stats: BusStats
+    buffer: BufferInfo = Field(default_factory=BufferInfo)
     hw_filters_active: bool = False
 
 
