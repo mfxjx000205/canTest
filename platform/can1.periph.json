@@ -1,0 +1,502 @@
+{
+  "pid": "can1",
+  "title": "CAN 分析仪：PEAK PCAN-USB Pro FD（双通道，经 CANtest 侧车）",
+  "kind": "http",
+  "base": "http://127.0.0.1:8700/api/v1",
+  "timeout_ms": 8000,
+  "envelope": {
+    "ok": "ok",
+    "data": "data",
+    "error": "error"
+  },
+  "hint": "侧车是 CANtest（github.com/mfxjx000205/canTest）：在它的目录下跑 `python -m cantest serve --port 8700`。它没起来时所有 ext.can1.* 都会 Blocked。",
+  "source": {
+    "sidecar": "mfxjx000205/canTest",
+    "doc": "README.md（接口一览 / 必须知道的几个语义 / 位定时）",
+    "hardware": "PCAN-USB Pro FD，PCANBasic.dll 4.9.0.942"
+  },
+  "safety": {
+    "bus": "在役总线首次接触一律 listen_only；发帧必须人授权。下列 PCAN_USBBUS1/2、1000000、0x181 等默认值仅为本地示例，使用前须先调用 ext.can1.probe / ext.can1.channels 确认实际通道与总线波特率。",
+    "note": "open 动词的 listen_only 在表里写死 true，参数表里没有这个开关 —— 想开一个会发 ACK 的通道只有 open_tx，它带 guard。"
+  },
+  "verbs": [
+    {
+      "verb": "health",
+      "title": "侧车健康检查",
+      "desc": "GET /health，只证明侧车进程活着，不证明硬件在。要看硬件用 probe。",
+      "method": "GET",
+      "path": "/health",
+      "risk": "read",
+      "evidence": [
+        "ext.can1"
+      ],
+      "observed": {
+        "field": "status",
+        "render": "json",
+        "channel": "ext.can1"
+      }
+    },
+    {
+      "verb": "probe",
+      "title": "硬件自检",
+      "desc": "GET /probe：驱动 DLL 在不在、pcan/kvaser/vector 谁可导入、枚举到哪些通道。",
+      "method": "GET",
+      "path": "/probe",
+      "risk": "read",
+      "evidence": [
+        "ext.can1"
+      ],
+      "observed": {
+        "field": "channels.pcan",
+        "render": "json",
+        "channel": "ext.can1"
+      }
+    },
+    {
+      "verb": "channels",
+      "title": "枚举通道",
+      "method": "GET",
+      "path": "/channels",
+      "risk": "read",
+      "evidence": [
+        "ext.can1"
+      ],
+      "params": {
+        "interface": {
+          "type": "enum",
+          "zh": "后端",
+          "enum": [
+            "pcan",
+            "kvaser",
+            "vector",
+            "socketcan",
+            "virtual"
+          ],
+          "default": "pcan"
+        }
+      },
+      "qs": {
+        "interface": "params.interface"
+      },
+      "observed": {
+        "field": "channels",
+        "render": "json",
+        "channel": "ext.can1"
+      }
+    },
+    {
+      "verb": "open",
+      "title": "开通道（只监听，只读）",
+      "desc": "POST /buses，listen_only 写死 true：不发 ACK、不发错误帧，对在役总线纯旁听。",
+      "method": "POST",
+      "path": "/buses",
+      "risk": "device",
+      "mutating": false,
+      "evidence": [
+        "ext.can1"
+      ],
+      "params": {
+        "channel": {
+          "type": "str",
+          "zh": "物理通道",
+          "default": "PCAN_USBBUS1",
+          "required": true
+        },
+        "interface": {
+          "type": "enum",
+          "zh": "后端",
+          "enum": [
+            "pcan",
+            "kvaser",
+            "vector",
+            "socketcan",
+            "virtual"
+          ],
+          "default": "pcan"
+        },
+        "bitrate": {
+          "type": "int",
+          "zh": "波特率 bit/s",
+          "default": 1000000,
+          "min": 10000,
+          "max": 8000000
+        },
+        "f_clock": {
+          "type": "int",
+          "zh": "控制器时钟 MHz",
+          "default": 80,
+          "min": 8,
+          "max": 160
+        },
+        "sample_point": {
+          "type": "float",
+          "zh": "采样点",
+          "default": 0.8,
+          "min": 0.5,
+          "max": 0.95
+        }
+      },
+      "body": {
+        "interface": "params.interface",
+        "channel": "params.channel",
+        "bitrate": "params.bitrate",
+        "f_clock_mhz": "params.f_clock",
+        "sample_point": "params.sample_point",
+        "listen_only": true
+      },
+      "observed": {
+        "field": "timing",
+        "render": "json",
+        "channel": "ext.can1"
+      }
+    },
+    {
+      "verb": "open_tx",
+      "title": "开通道（可发，需要人授权）",
+      "desc": "POST /buses，listen_only=false。会参与仲裁、发 ACK，对在役总线是写操作。",
+      "method": "POST",
+      "path": "/buses",
+      "risk": "device",
+      "mutating": true,
+      "ack_scope": "can.tx",
+      "ack_why": "会打开一个会发 ACK/错误帧的通道，等于接入总线电气层",
+      "evidence": [
+        "ext.can1"
+      ],
+      "params": {
+        "channel": {
+          "type": "str",
+          "zh": "物理通道",
+          "default": "PCAN_USBBUS2",
+          "required": true
+        },
+        "interface": {
+          "type": "enum",
+          "zh": "后端",
+          "enum": [
+            "pcan",
+            "kvaser",
+            "vector",
+            "socketcan",
+            "virtual"
+          ],
+          "default": "pcan"
+        },
+        "bitrate": {
+          "type": "int",
+          "zh": "波特率 bit/s",
+          "default": 1000000,
+          "min": 10000,
+          "max": 8000000
+        },
+        "f_clock": {
+          "type": "int",
+          "zh": "控制器时钟 MHz",
+          "default": 80,
+          "min": 8,
+          "max": 160
+        },
+        "sample_point": {
+          "type": "float",
+          "zh": "采样点",
+          "default": 0.8,
+          "min": 0.5,
+          "max": 0.95
+        }
+      },
+      "body": {
+        "interface": "params.interface",
+        "channel": "params.channel",
+        "bitrate": "params.bitrate",
+        "f_clock_mhz": "params.f_clock",
+        "sample_point": "params.sample_point",
+        "listen_only": false
+      },
+      "observed": {
+        "field": "timing",
+        "render": "json",
+        "channel": "ext.can1"
+      }
+    },
+    {
+      "verb": "read",
+      "title": "读帧（消费式）",
+      "desc": "POST /buses/{bus}/receive。消费游标：同一帧不会被读第二次。取数据用它，断言别用它。",
+      "method": "POST",
+      "path": "/buses/{bus}/receive",
+      "risk": "read",
+      "evidence": [
+        "ext.can1"
+      ],
+      "params": {
+        "bus": {
+          "type": "str",
+          "zh": "总线会话 id（open 返回的 data.id）",
+          "required": true
+        },
+        "count": {
+          "type": "int",
+          "zh": "要读几帧",
+          "default": 10,
+          "min": 1,
+          "max": 5000
+        },
+        "timeout_ms": {
+          "type": "int",
+          "zh": "最多等多久",
+          "default": 1000,
+          "min": 1,
+          "max": 30000
+        }
+      },
+      "body": {
+        "count": "params.count",
+        "timeout_ms": "params.timeout_ms"
+      },
+      "observed": {
+        "field": "frames",
+        "render": "frames",
+        "channel": "ext.can1"
+      }
+    },
+    {
+      "verb": "expect",
+      "title": "等帧断言（不消费）",
+      "desc": "POST /buses/{bus}/expect。只认调用之后到达的帧（include_buffer 默认 false，防假通过）。等不到就是 408，那是一条事实。",
+      "method": "POST",
+      "path": "/buses/{bus}/expect",
+      "risk": "read",
+      "evidence": [
+        "ext.can1"
+      ],
+      "params": {
+        "bus": {
+          "type": "str",
+          "zh": "总线会话 id",
+          "required": true
+        },
+        "can_id": {
+          "type": "str",
+          "zh": "帧 ID（写 0x 前缀）",
+          "default": "0x181"
+        },
+        "timeout_ms": {
+          "type": "int",
+          "zh": "最多等多久",
+          "default": 500,
+          "min": 1,
+          "max": 30000
+        },
+        "include_buffer": {
+          "type": "bool",
+          "zh": "连历史帧一起找（会自动用例别开）",
+          "default": false
+        }
+      },
+      "body": {
+        "can_id": "params.can_id",
+        "timeout_ms": "params.timeout_ms",
+        "include_buffer": "params.include_buffer"
+      },
+      "observed": {
+        "field": "frames",
+        "render": "frames",
+        "channel": "ext.can1"
+      }
+    },
+    {
+      "verb": "stats",
+      "title": "总线统计",
+      "desc": "GET /buses/{bus}/stats：帧数、错误帧、帧率、总线负载（0~1 比例，0.0752 = 7.52%）。",
+      "method": "GET",
+      "path": "/buses/{bus}/stats",
+      "risk": "read",
+      "evidence": [
+        "ext.can1"
+      ],
+      "params": {
+        "bus": {
+          "type": "str",
+          "zh": "总线会话 id",
+          "required": true
+        }
+      },
+      "observed": {
+        "field": "stats",
+        "render": "json",
+        "channel": "ext.can1"
+      }
+    },
+    {
+      "verb": "send",
+      "title": "发一帧（需要人授权）",
+      "desc": "POST /buses/{bus}/send。在役总线上发帧可能触发执行器动作或让 ECU 记故障码，所以带 guard。",
+      "method": "POST",
+      "path": "/buses/{bus}/send",
+      "risk": "device",
+      "mutating": true,
+      "ack_scope": "can.tx",
+      "ack_why": "会往总线上发帧，在役总线上不可逆",
+      "evidence": [
+        "ext.can1"
+      ],
+      "params": {
+        "bus": {
+          "type": "str",
+          "zh": "总线会话 id",
+          "required": true
+        },
+        "frame_id": {
+          "type": "str",
+          "zh": "帧 ID（写 0x 前缀）",
+          "default": "0x181",
+          "required": true
+        },
+        "data": {
+          "type": "str",
+          "zh": "数据（hex，如 0102）",
+          "default": "0102",
+          "required": true
+        },
+        "extended": {
+          "type": "bool",
+          "zh": "扩展帧",
+          "default": true
+        }
+      },
+      "body": {
+        "id": "params.frame_id",
+        "data": "params.data",
+        "is_extended_id": "params.extended"
+      },
+      "observed": {
+        "field": "id_hex",
+        "render": "json",
+        "channel": "ext.can1"
+      }
+    },
+    {
+      "verb": "capture_start",
+      "title": "开始后台持续录制",
+      "desc": "POST /buses/{bus}/record/start：侧车内部独立线程异步写盘、自动防队列溢出，替代手写多线程 read 轮询。",
+      "method": "POST",
+      "path": "/buses/{bus}/record/start",
+      "risk": "read",
+      "mutating": false,
+      "evidence": [
+        "ext.can1"
+      ],
+      "params": {
+        "bus": {
+          "type": "str",
+          "zh": "总线会话 id（open 返回的 data.id）",
+          "required": true
+        },
+        "format": {
+          "type": "enum",
+          "zh": "录制文件格式",
+          "enum": [
+            "jsonl",
+            "csv",
+            "asc",
+            "blf"
+          ],
+          "default": "jsonl"
+        },
+        "path": {
+          "type": "str",
+          "zh": "输出文件路径（留空则自动生成到侧车 recordings/）",
+          "default": ""
+        },
+        "append": {
+          "type": "bool",
+          "zh": "是否追加写入",
+          "default": false
+        }
+      },
+      "body": {
+        "format": "params.format",
+        "path": "params.path",
+        "append": "params.append"
+      },
+      "observed": {
+        "field": "path",
+        "render": "json",
+        "channel": "ext.can1"
+      }
+    },
+    {
+      "verb": "capture_stop",
+      "title": "停止后台录制并返回摘要",
+      "desc": "POST /buses/{bus}/record/stop：毫秒级停止录制并刷盘，只返回文件路径、总帧数、字节数与起止时间，避免原始报文撑爆上下文。",
+      "method": "POST",
+      "path": "/buses/{bus}/record/stop",
+      "risk": "read",
+      "mutating": false,
+      "evidence": [
+        "ext.can1"
+      ],
+      "params": {
+        "bus": {
+          "type": "str",
+          "zh": "总线会话 id",
+          "required": true
+        }
+      },
+      "observed": {
+        "field": "frames",
+        "render": "json",
+        "channel": "ext.can1"
+      }
+    },
+    {
+      "verb": "capture_status",
+      "title": "查询录制状态",
+      "desc": "GET /buses/{bus}/record：查询当前后台录制是否进行中、已落盘帧数与字节数。",
+      "method": "GET",
+      "path": "/buses/{bus}/record",
+      "risk": "read",
+      "mutating": false,
+      "evidence": [
+        "ext.can1"
+      ],
+      "params": {
+        "bus": {
+          "type": "str",
+          "zh": "总线会话 id",
+          "required": true
+        }
+      },
+      "observed": {
+        "field": "active",
+        "render": "json",
+        "channel": "ext.can1"
+      }
+    },
+    {
+      "verb": "close",
+      "title": "关通道（释放独占）",
+      "desc": "DELETE /buses/{bus}。CAN 通道是独占的，不释放下一场会话开不了。",
+      "method": "DELETE",
+      "path": "/buses/{bus}",
+      "risk": "device",
+      "mutating": false,
+      "evidence": [
+        "ext.can1"
+      ],
+      "params": {
+        "bus": {
+          "type": "str",
+          "zh": "总线会话 id",
+          "required": true
+        }
+      },
+      "observed": {
+        "field": "state",
+        "render": "json",
+        "channel": "ext.can1"
+      }
+    }
+  ],
+  "attached_at": "2026-11-13 13:49:38"
+}

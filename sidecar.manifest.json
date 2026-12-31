@@ -7,10 +7,23 @@
   "runtime": {
     "kind": "python",
     "python": ".venv/Scripts/python.exe",
-    "fallback_python": ["py", "python"],
-    "args": ["-m", "cantest", "serve", "--host", "{host}", "--port", "{port}"],
+    "fallback_python": [
+      "python",
+      "py"
+    ],
+    "args": [
+      "-m",
+      "cantest",
+      "serve",
+      "--host",
+      "{host}",
+      "--port",
+      "{port}"
+    ],
     "cwd": ".",
-    "env": { "PYTHONIOENCODING": "utf-8" }
+    "env": {
+      "PYTHONIOENCODING": "utf-8"
+    }
   },
   "network": {
     "host": "127.0.0.1",
@@ -21,7 +34,7 @@
   },
   "periph": {
     "pid": "can1",
-    "spec_path": "",
-    "auto_attach": false
+    "spec_path": "platform/can1.periph.json",
+    "auto_attach": true
   }
 }
